@@ -8,7 +8,43 @@ import {
   WebNewsItem
 } from '../types';
 
+export const EXTRA_DEMO_INCIDENTS: IncidentReport[] = ([
+  ['comas', 'Comas', -11.939, -77.052, 'robo', 'alto', 'Robo cerca de un paradero'],
+  ['sjl', 'San Juan de Lurigancho', -12.001, -77.008, 'hurto_menor', 'medio', 'Hurto de mochila'],
+  ['smp', 'San Martín de Porres', -12.021, -77.081, 'asalto', 'alto', 'Asalto en la vía pública'],
+  ['ate', 'Ate', -12.027, -76.919, 'hurto_menor', 'medio', 'Hurto de celular'],
+  ['vmt', 'Villa María del Triunfo', -12.163, -76.944, 'accidente', 'informativo', 'Desvío por choque leve'],
+  ['callao', 'Callao', -12.055, -77.121, 'robo', 'alto', 'Robo de pertenencias'],
+  ["alerta-01", "Villa El Salvador", -12.21406, -76.93753, "accidente", "informativo", "Choque leve en cruce", "13:12"],
+  ["alerta-02", "Breña", -12.05665, -77.05213, "hurto_menor", "medio", "Hurto de mochila en paradero", "16:16"],
+  ["alerta-03", "Rímac", -12.02831, -77.03352, "robo", "alto", "Robo de bicicleta", "19:44"],
+  ["alerta-04", "Santa Anita", -12.04213, -76.97083, "accidente", "informativo", "Desvío temporal por colisión", "06:10"],
+  ["alerta-05", "Pueblo Libre", -12.07553, -77.0642, "hurto_menor", "medio", "Hurto de billetera", "06:34"],
+  ["alerta-06", "Ate", -12.02581, -76.91905, "robo", "alto", "Robo de pertenencias", "11:10"],
+  ["alerta-07", "Puente Piedra", -11.86679, -77.07499, "accidente", "informativo", "Colisión entre dos autos", "15:13"],
+  ["alerta-08", "Los Olivos", -11.99317, -77.06985, "hurto_menor", "medio", "Hurto de un bolso", "13:54"],
+  ["alerta-09", "San Juan de Lurigancho", -11.98761, -77.00401, "robo", "alto", "Robo de celular", "16:51"],
+  ["alerta-10", "San Borja", -12.09382, -77.00006, "accidente", "informativo", "Paso restringido por choque", "07:17"],
+  ["alerta-11", "Barranco", -12.15018, -77.0221, "accidente", "informativo", "Choque leve en cruce", "22:05"],
+  ["alerta-12", "Magdalena del Mar", -12.09123, -77.07243, "hurto_menor", "medio", "Hurto de mochila en paradero", "16:53"],
+  ["alerta-13", "Lince", -12.08294, -77.03609, "robo", "alto", "Robo de bicicleta", "07:43"],
+  ["alerta-14", "El Agustino", -12.04176, -77.00099, "accidente", "informativo", "Desvío temporal por colisión", "17:53"],
+  ["alerta-15", "Surquillo", -12.11158, -77.01121, "hurto_menor", "medio", "Hurto de billetera", "15:40"],
+  ["alerta-16", "Comas", -11.93669, -77.05516, "robo", "alto", "Robo de pertenencias", "13:25"],
+  ["alerta-17", "Lima (Cercado)", -12.04459, -77.0427, "accidente", "informativo", "Colisión entre dos autos", "15:30"],
+  ["alerta-18", "Chorrillos", -12.16982, -77.01739, "hurto_menor", "medio", "Hurto de un bolso", "17:39"],
+  ["alerta-19", "Jesús María", -12.07507, -77.04772, "robo", "alto", "Robo de celular", "19:49"],
+  ["alerta-20", "Callao", -12.04325, -77.11789, "accidente", "informativo", "Paso restringido por choque", "09:48"]
+] as const).map(([id, district, lat, lng, category, riskLevel, title, time = '16:00']) => ({
+  id: 'demo-zona-' + id, district, category, riskLevel, title: 'Simulación · ' + title,
+  approxLocation: {lat, lng, address: 'Punto aproximado de demostración'},
+  description: 'Reporte ficticio para explorar el mapa de Vigila.pe.',
+  date: '2026-11-29', time, createdAt: new Date(`2026-11-29T${time}:00-05:00`).toISOString(),
+  status: 'Verificado', isDemo: true, helpfulCount: 0, falseReportFlags: 0, reportedByRole: 'Ciudadano'
+}));
+
 export const DEMO_INCIDENTS: IncidentReport[] = [
+  ...EXTRA_DEMO_INCIDENTS,
   {
     id: 'VIG-2025-0101',
     category: 'asalto',

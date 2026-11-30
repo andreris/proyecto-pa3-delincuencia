@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { IncidentReport, TrustedContact, ReportStatus, ModerationLog } from '../types';
-import { DEMO_INCIDENTS, DEMO_TRUSTED_CONTACTS } from '../data/demoData';
+import { DEMO_INCIDENTS, DEMO_TRUSTED_CONTACTS, EXTRA_DEMO_INCIDENTS } from '../data/demoData';
 import { checkBackendHealth, fetchBackendIncidents, isBackendConfigured } from '../services/apiClient';
 
 interface FilterState {
@@ -61,7 +61,10 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [incidents, setIncidents] = useState<IncidentReport[]>(() => {
     try {
       const saved = localStorage.getItem('vigila_pe_incidents');
-      return saved ? JSON.parse(saved) : DEMO_INCIDENTS;
+      if (!saved) return DEMO_INCIDENTS;
+      const previous: IncidentReport[] = JSON.parse(saved);
+      const known = new Set(previous.map(item => item.id));
+      return [...previous, ...EXTRA_DEMO_INCIDENTS.filter(item => !known.has(item.id))];
     } catch {
       return DEMO_INCIDENTS;
     }
@@ -300,7 +303,7 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const publicIncidents = incidents.filter(
     item =>
       item.status !== 'Descartado' &&
-      ((!item.source || item.source === 'citizen') || item.status === 'Verificado')
+      ((item.source !== 'x' && item.source !== 'rpp') || item.status === 'Verificado')
   );
 
   // Filter computation (strictly excludes discarded items and unverified X-sourced reports from public map/feed)

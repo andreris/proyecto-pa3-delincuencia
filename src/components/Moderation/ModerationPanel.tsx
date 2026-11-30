@@ -1,4 +1,3 @@
-import {isNewsMediaId, newsMedia} from '../../../server/src/newsMedia';
 import React, { useEffect, useState } from 'react';
 import { useIncidents } from '../../context/IncidentContext';
 import { useAuth } from '../../context/AuthContext';
@@ -40,7 +39,7 @@ export const ModerationPanel: React.FC = () => {
     openModeratorModal
   } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'pending' | 'social' | 'web' | 'google' | 'stats' | 'logs'>('pending');
+  const [activeTab, setActiveTab] = useState<'pending' | 'social' | 'web' | 'stats' | 'logs'>('pending');
   const [filterDistrict, setFilterDistrict] = useState<string>('all');
   const [reasonInput, setReasonInput] = useState<{ [id: string]: string }>({});
 
@@ -215,18 +214,6 @@ export const ModerationPanel: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setActiveTab('google')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-              activeTab === 'google'
-                ? 'bg-[#0B1F3A] text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Globe className="w-4 h-4" />
-            Google Noticias
-          </button>
-
-          <button
             onClick={() => setActiveTab('stats')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
               activeTab === 'stats'
@@ -278,9 +265,9 @@ export const ModerationPanel: React.FC = () => {
                           Fuente externa: X (no visible hasta verificar)
                         </span>
                       )}
-                      {isNewsMediaId(report.source) && (
+                      {report.source === 'rpp' && (
                         <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-900 text-white">
-                          Fuente externa: {newsMedia[report.source].name} (no visible hasta verificar)
+                          Fuente externa: RPP Noticias (no visible hasta verificar)
                         </span>
                       )}
                       <span className="text-[10px] font-semibold text-slate-500">
@@ -351,9 +338,6 @@ export const ModerationPanel: React.FC = () => {
 
         {/* TAB 3: WEB SOURCES (RPP Noticias RSS) */}
         {activeTab === 'web' && <WebSourcesTab />}
-
-        {/* TAB 4: GOOGLE NEWS RSS (Peru-only query; backend validation is still required) */}
-        {activeTab === 'google' && <WebSourcesTab initialMedium="google" lockedMedium />}
 
         {/* TAB 2: STATISTICS */}
         {activeTab === 'stats' && (

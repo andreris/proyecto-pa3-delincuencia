@@ -237,18 +237,6 @@ export async function ensureBackendSession(user: UserProfile | null): Promise<st
   }
 }
 
-export async function authenticateGoogle(credential: string) {
-  const res = await fetch(buildApiUrl('/api/auth/google'), {
-    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({credential})
-  });
-  if (!res.ok) throw new Error('No se pudo verificar tu cuenta de Google.');
-  const {token, user} = await res.json() as {token: string; user: {uid: string; email: string; name: string}};
-  activeSessionToken = token;
-  activeSessionRole = 'user';
-  activeSessionUserKey = `${user.uid}:user:${user.email}`;
-  return user;
-}
-
 export function clearBackendSession(): void {
   activeSessionToken = null;
   activeSessionUserKey = null;
@@ -575,7 +563,7 @@ export async function fetchSocialAuditLogs(user: UserProfile | null): Promise<So
 export interface WebStatusResponse {
   rppConfigured: boolean;
   source: 'rpp';
-  sourceName: string;
+  sourceName: 'RPP Noticias';
   rssUrl: string;
   isSyncing: boolean;
   filterDistricts?: string[];
@@ -640,12 +628,11 @@ export async function updateWebConfig(
 
 export async function triggerRppSync(
   user: UserProfile | null,
-  filters?: SocialFilterOptions,
-  medium = 'rpp'
+  filters?: SocialFilterOptions
 ): Promise<{
   message: string;
   result: {
-    sourceName: string;
+    sourceName: 'RPP Noticias';
     rssUrl: string;
     fetchedCount: number;
     importedCount: number;
@@ -661,7 +648,7 @@ export async function triggerRppSync(
   };
   stats: WebStatusResponse['stats'];
 }> {
-  const res = await authorizedFetch(`/api/web/${medium}/sync`, user, {
+  const res = await authorizedFetch('/api/web/rpp/sync', user, {
     method: 'POST',
     body: filters ? JSON.stringify(filters) : undefined
   });
@@ -671,7 +658,7 @@ export async function triggerRppSync(
     nextAllowedSyncAt?: string;
     retryAfterSeconds?: number;
     result?: {
-      sourceName: string;
+      sourceName: 'RPP Noticias';
       rssUrl: string;
       fetchedCount: number;
       importedCount: number;
@@ -690,7 +677,7 @@ export async function triggerRppSync(
   };
   if (!res.ok || !data.result || !data.stats) {
     throw new ApiClientError(
-      data.error || 'No se pudo sincronizar con el medio seleccionado.',
+      data.error || 'No se pudo sincronizar con RPP Noticias RSS.',
       res.status,
       {
         code: data.code,
@@ -700,7 +687,7 @@ export async function triggerRppSync(
     );
   }
   return {
-    message: data.message || 'Sincronización de noticias completada.',
+    message: data.message || 'Sincronización RPP Noticias completada.',
     result: data.result,
     stats: data.stats
   };

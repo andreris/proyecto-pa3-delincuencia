@@ -1,4 +1,3 @@
-import type { NewsMediaId } from '../../server/src/newsMedia';
 export type IncidentCategory = 
   | 'robo' 
   | 'extorsion' 
@@ -48,7 +47,7 @@ export interface IncidentReport {
   falseReportFlags: number;
   helpfulCount: number;
   reportedByRole: 'Peatón' | 'Conductor' | 'Comerciante' | 'Ciudadano';
-  source?: 'citizen' | 'x' | NewsMediaId;
+  source?: 'citizen' | 'x' | 'rpp';
   sourceUrl?: string;
   locationStatus?: LocationStatus;
   locationConfidence?: LocationConfidence;
@@ -127,8 +126,8 @@ export interface SocialSourceAudit {
 
 export interface WebNewsItem {
   id: string;
-  source: NewsMediaId;
-  sourceName: string;
+  source: 'rpp';
+  sourceName: 'RPP Noticias';
   externalId: string;
   title: string;
   excerpt: string;

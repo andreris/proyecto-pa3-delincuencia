@@ -4,7 +4,6 @@ import { useAuth } from '../../context/AuthContext';
 import { IncidentCategory, RiskLevel } from '../../types';
 import { PERU_DISTRICTS } from '../../data/demoData';
 import {
-  X,
   AlertTriangle,
   ShieldAlert,
   Info,
@@ -130,8 +129,8 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 my-8">
+    <div className="report-sheet absolute inset-0 z-30 flex flex-col overflow-hidden overscroll-none bg-white">
+      <div className="flex h-full min-w-0 w-full flex-col overflow-hidden bg-white">
         {/* Modal Header */}
         <div className="bg-[#0B1F3A] text-white p-5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -143,17 +142,12 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
               <p className="text-xs text-blue-200">Reporte anónimo y seguro para la comunidad</p>
             </div>
           </div>
-          <button
-            onClick={handleResetAndClose}
-            className="text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-white/10"
-          >
-            <X className="w-5 h-5" />
-          </button>
+
         </div>
 
         {/* Success Confirmation Screen */}
         {submittedId ? (
-          <div className="p-6 text-center space-y-4">
+          <div className="min-h-0 overflow-y-auto p-6 text-center space-y-4">
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-10 h-10" />
             </div>
@@ -188,7 +182,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
           </div>
         ) : (
           /* Form Content */
-          <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+          <form onSubmit={handleSubmit} className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-none touch-pan-y p-4">
             {/* Privacy Alert Reminder */}
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-blue-900">
               <EyeOff className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
@@ -212,7 +206,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
               <label className="block text-xs font-bold text-slate-800 mb-1.5">
                 Categoría del incidente *
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {[
                   { id: 'robo', label: 'Robo de bienes' },
                   { id: 'asalto', label: 'Asalto a mano armada' },
@@ -339,7 +333,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
             </div>
 
             {/* District & Location */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-1">Distrito *</label>
                 <select

@@ -30,6 +30,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const { login, register, resetPassword, switchUserPersona } = useAuth();
 
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(initialMode);
+  const [method, setMethod] = useState<'email' | 'Google' | 'Apple' | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -75,10 +76,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+    <div className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-3xl shadow-2xl max-w-[330px] w-full max-h-[94%] overflow-y-auto text-slate-900 border border-slate-200">
         {/* Header */}
-        <div className="bg-[#0B1F3A] text-white p-5 flex items-center justify-between">
+        <div className="bg-[#0B1F3A] text-white px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white">
               <Shield className="w-4 h-4" />
@@ -91,11 +93,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   ? 'Crear cuenta ciudadana'
                   : 'Recuperar contraseña'}
               </h3>
-              <p className="text-[11px] text-blue-200">Red colaborativa de geoseguridad en Perú</p>
+              
             </div>
           </div>
           <button
-            onClick={onClose}
+            aria-label="Cerrar" onClick={onClose}
             className="text-slate-300 hover:text-white p-1 rounded-lg hover:bg-white/10"
           >
             <X className="w-5 h-5" />
@@ -106,6 +108,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="flex border-b border-slate-100 bg-slate-50 text-xs font-bold text-slate-600">
           <button
             onClick={() => {
+              setMethod(null);
               setMode('login');
               setErrorMsg('');
               setSuccessMsg('');
@@ -120,6 +123,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
           <button
             onClick={() => {
+              setMethod(null);
               setMode('register');
               setErrorMsg('');
               setSuccessMsg('');
@@ -134,8 +138,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+        {!method && <div className="space-y-2 p-4">
+          <button onClick={() => setMethod('email')} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 text-sm font-semibold text-white"><Mail size={16}/>Continuar con correo</button>
+          <p className="pt-1 text-center text-xs text-slate-500">Accesos de demostración</p>
+          {(['Google', 'Apple'] as const).map(provider => <button key={provider} onClick={() => setMethod(provider)}
+            className={`min-h-11 w-full rounded-xl border text-sm font-semibold ${provider === 'Apple' ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+            Continuar con {provider}
+          </button>)}
+        </div>}
+        {method && method !== 'email' && <div className="space-y-3 p-4 text-sm">
+          <p>Prueba el acceso con {method} usando un perfil de ejemplo de Vigila.pe. Tu cuenta de {method} queda sin vincular.</p>
+          <button onClick={() => handleQuickDemo('peaton')} className="w-full rounded-xl bg-blue-700 py-3 font-semibold text-white">Entrar a la demo</button>
+          <button onClick={() => setMethod(null)} className="w-full py-1 text-blue-700">Volver</button>
+        </div>}
+        {method === 'email' &&
+        <form onSubmit={handleSubmit} className="p-4 space-y-2.5">
           {errorMsg && (
             <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs border border-red-200 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -292,10 +309,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
 
           {/* Instant Demo Switcher for fast evaluation */}
-          <div className="pt-3 border-t border-slate-100 text-center">
-            <p className="text-[11px] text-slate-400 font-medium mb-2">
-              O accede al instante con un perfil demo:
-            </p>
+          <details className="pt-2 border-t border-slate-100 text-center">
+            <summary className="cursor-pointer text-xs text-slate-600 mb-2">Ver perfiles de ejemplo</summary>
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <button
                 type="button"
@@ -326,8 +341,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 🛡️ Moderador (Lima)
               </button>
             </div>
-          </div>
-        </form>
+          </details>
+        </form>}
       </div>
     </div>
   );

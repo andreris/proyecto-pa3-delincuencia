@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserProfile, UserType } from '../types';
 import {
-  authenticateGoogle,
   ApiClientError,
   authenticateModeratorSession,
   clearBackendSession
@@ -18,7 +17,6 @@ interface AuthContextType {
   activateModeratorWithCode: (
     code: string
   ) => Promise<{ success: boolean; error?: string }>;
-  loginGoogle: (credential: string) => Promise<void>;
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   register: (
     name: string,
@@ -28,7 +26,6 @@ interface AuthContextType {
     userType: UserType
   ) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
-  enterGuest: () => void;
   updateProfile: (updates: Partial<UserProfile>) => void;
   resetPassword: (email: string) => Promise<{ success: boolean; message: string }>;
   toggleModeratorRole: () => void;
@@ -49,7 +46,18 @@ const DEFAULT_USER: UserProfile = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
+    try {
+      const saved = localStorage.getItem('vigila_pe_user');
+      if (!saved) return null;
+      const parsed = JSON.parse(saved) as UserProfile;
+      if (parsed.uid === DEFAULT_USER.uid) return null;
+      // Never auto-restore moderator role from localStorage without fresh code verification
+      return parsed.role === 'moderator' ? { ...parsed, role: 'user' } : parsed;
+    } catch {
+      return null;
+    }
+  });
 
   const [isModeratorAuthenticated, setIsModeratorAuthenticated] = useState<boolean>(false);
   const [isModeratorModalOpen, setIsModeratorModalOpen] = useState<boolean>(false);
@@ -265,19 +273,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         openModeratorModal,
         closeModeratorModal,
         activateModeratorWithCode,
-        loginGoogle: async credential => {
-          const user = await authenticateGoogle(credential);
-          setIsModeratorAuthenticated(false);
-          setCurrentUser({ ...user, role: 'user', district: '', userType: 'peaton', avatarInitials: user.name.slice(0,2).toUpperCase(), joinedDate: new Date().toISOString().slice(0,10) });
-        },
         login,
         register,
         logout,
-        enterGuest: () => {
-          clearBackendSession();
-          setIsModeratorAuthenticated(false);
-          setCurrentUser({ uid: 'guest-' + crypto.randomUUID(), name: 'Usuario invitado', email: '', district: '', userType: 'peaton', role: 'user', avatarInitials: 'UI', joinedDate: new Date().toISOString().slice(0, 10) });
-        },
         updateProfile,
         resetPassword,
         toggleModeratorRole,

@@ -67,3 +67,15 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #94A3B8;
 }
+
+@keyframes report-sheet-enter {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .report-sheet { animation: report-sheet-enter 280ms cubic-bezier(.2,.8,.2,1); }
+}
+
+.report-sheet :is(input, textarea, select) {
+  font-size: 16px;
+}

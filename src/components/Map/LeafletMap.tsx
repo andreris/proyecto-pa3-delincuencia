@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { createPortal } from 'react-dom';
 import { IncidentReport, PreventiveRoute } from '../../types';
-import { ShieldAlert, AlertTriangle, Info, Eye, Layers, Compass, LocateFixed } from 'lucide-react';
+import { ShieldAlert, AlertTriangle, Info, Eye, LocateFixed } from 'lucide-react';
 
 const defaultCenter: [number, number] = [-12.055, -77.035];
 
@@ -33,13 +33,14 @@ interface LeafletMapProps {
   center?: [number, number];
   zoom?: number;
   activeRoute?: Pick<PreventiveRoute, 'origin' | 'destination' | 'mainPath' | 'altPath'> | null;
+  onLocateCoordinate?: (coords: { lat: number; lng: number }) => void;
   onPickCoordinate?: (coords: { lat: number; lng: number }) => void;
   isPickingLocation?: boolean;
   pickedCoords?: { lat: number; lng: number } | null;
   className?: string;
   showRiskZones?: boolean;
+  showLocationLabel?: boolean;
   showLegend?: boolean;
-  mobileControls?: boolean;
 }
 
 export const LeafletMap: React.FC<LeafletMapProps> = ({
@@ -50,12 +51,13 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   zoom = 12,
   activeRoute = null,
   onPickCoordinate,
+  onLocateCoordinate,
   isPickingLocation = false,
   pickedCoords = null,
   className = 'h-full w-full',
+  showLocationLabel = false,
   showLegend = true,
-  mobileControls = false,
-  showRiskZones: initialShowRiskZones = true
+  showRiskZones = true
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -64,7 +66,6 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const pickMarkerRef = useRef<L.Marker | null>(null);
 
-  const [showRiskZones, setShowRiskZones] = useState<boolean>(initialShowRiskZones);
   const [mapTileStyle, setMapTileStyle] = useState<'standard' | 'humanitarian'>('standard');
   const [locationControl, setLocationControl] = useState<HTMLDivElement | null>(null);
   const [userGpsLoading, setUserGpsLoading] = useState<boolean>(false);
@@ -78,7 +79,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     if (report.riskLevel === 'alto') {
       bgColor = '#DC2626'; // red
       shadowColor = 'rgba(220, 38, 38, 0.5)';
-      pulseHtml = `<span class="absolute -top-1 -left-1 -right-1 -bottom-1 rounded-full animate-ping opacity-60 bg-red-500"></span>`;
+
     } else if (report.riskLevel === 'medio') {
       bgColor = '#D97706'; // amber
       shadowColor = 'rgba(217, 119, 6, 0.4)';
@@ -88,7 +89,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
 
     const html = `
       <div class="relative flex items-center justify-center cursor-pointer transition-transform duration-200 hover:scale-110" style="width: ${size}px; height: ${size}px;">
-        ${pulseHtml}
+
         <div style="background-color: ${bgColor}; box-shadow: 0 4px 14px ${shadowColor};" 
              class="w-full h-full rounded-full border-2 border-white flex items-center justify-center text-white relative z-10 ${isSelected ? 'ring-4 ring-blue-400 ring-offset-2' : ''}">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -128,14 +129,14 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     // Custom positioned zoom control on top right
     L.control.zoom({ position: 'topright' }).addTo(map);
 
-    const gps = new L.Control({ position: 'topright' });
+    const gps = new L.Control({ position: showLocationLabel ? 'bottomright' : 'topright' });
     gps.onAdd = () => {
       const container = L.DomUtil.create('div', 'leaflet-bar');
       L.DomEvent.disableClickPropagation(container);
       setLocationControl(container);
       return container;
     };
-    if (mobileControls) gps.addTo(map);
+    gps.addTo(map);
 
     // OpenStreetMap tile layer with required attribution
     const tileUrl =
@@ -426,24 +427,18 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
             .bindPopup('Tu ubicación aproximada')
             .openPopup();
         }
-        if (onPickCoordinate) {
-          onPickCoordinate({ lat: Number(latitude.toFixed(5)), lng: Number(longitude.toFixed(5)) });
+        const receiveLocation = onLocateCoordinate ?? onPickCoordinate;
+        if (map && receiveLocation) {
+          receiveLocation({ lat: Number(latitude.toFixed(5)), lng: Number(longitude.toFixed(5)) });
         }
       },
       err => {
         setUserGpsLoading(false);
-        console.warn('Geolocation error:', err);
+        alert(err.code === 1 ? 'Permite el acceso a tu ubicación en el navegador para centrar el mapa.' : 'No pudimos obtener tu ubicación. Vuelve a intentarlo.');
         // Fallback smooth alert
       },
       { timeout: 8000, enableHighAccuracy: true }
     );
-  };
-
-  const handleResetToLima = () => {
-    const map = mapInstanceRef.current;
-    if (map) {
-      map.setView([-12.055, -77.035], 12, { animate: true });
-    }
   };
 
   return (
@@ -459,52 +454,13 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
         </div>
       )}
 
-      {/* Floating Map Controls Bar */}
-      <div className="absolute bottom-5 left-4 z-20 flex flex-wrap items-center gap-2">
-        {/* Toggle Risk Zones */}
-        <button
-          onClick={() => setShowRiskZones(prev => !prev)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md border transition-all ${
-            showRiskZones
-              ? 'bg-blue-600 text-white border-blue-700'
-              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-          }`}
-          title="Mostrar u ocultar círculos de radio de riesgo"
-        >
-          <Layers className="w-3.5 h-3.5" />
-          {showRiskZones ? 'Zonas de riesgo: Activas' : 'Zonas de riesgo: Ocultas'}
-        </button>
-
-        {!mobileControls && <>
-        {/* Locate Me */}
-        <button
-          onClick={handleLocateMe}
-          disabled={userGpsLoading}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all"
-          title="Centrar en mi ubicación GPS"
-        >
-          <LocateFixed className={`w-3.5 h-3.5 text-blue-600 ${userGpsLoading ? 'animate-spin' : ''}`} />
-          {userGpsLoading ? 'Buscando GPS...' : 'Mi ubicación'}
-        </button>
-
-        {/* Reset View */}
-        <button
-          onClick={handleResetToLima}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all"
-          title="Restablecer vista a Lima Metropolitana"
-        >
-          <Compass className="w-3.5 h-3.5 text-slate-500" />
-          Lima Metropolitana
-        </button>
-        </>}
-      </div>
-
       {locationControl && createPortal(
         <button type="button" onClick={handleLocateMe} disabled={userGpsLoading}
           aria-label={userGpsLoading ? 'Buscando ubicación' : 'Mi ubicación'}
           title="Mi ubicación"
-          className="grid h-8 w-8 place-items-center rounded-sm bg-white text-blue-700 hover:bg-blue-50 focus-visible:outline-blue-600">
+          className="flex min-h-8 items-center justify-center gap-1 px-2 rounded-sm bg-white text-blue-700 hover:bg-blue-50 focus-visible:outline-blue-600">
           <LocateFixed aria-hidden="true" className={`h-5 w-5 ${userGpsLoading ? 'animate-spin' : ''}`} />
+          {showLocationLabel && <span className="text-xs font-semibold">{userGpsLoading ? 'Buscando…' : 'Ubicación actual'}</span>}
         </button>, locationControl
       )}
 

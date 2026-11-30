@@ -1,4 +1,3 @@
-import {newsMedia, type NewsMediaId} from '../../../server/src/newsMedia';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useIncidents } from '../../context/IncidentContext';
@@ -87,10 +86,7 @@ function mapWebNewsToReviewPost(item: WebNewsItem): SocialPost {
   };
 }
 
-export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium?: boolean }> = ({
-  initialMedium = 'rpp',
-  lockedMedium = false
-}) => {
+export const WebSourcesTab: React.FC = () => {
   const {
     currentUser,
     isModerator,
@@ -103,7 +99,6 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
     backendAvailable
   } = useIncidents();
 
-  const [medium, setMedium] = useState<NewsMediaId>(initialMedium);
   const [newsItems, setNewsItems] = useState<WebNewsItem[]>(() => {
     try {
       const saved = localStorage.getItem('vigila_pe_demo_web_news');
@@ -136,15 +131,6 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
   const [appliedDistricts, setAppliedDistricts] = useState<string[]>([]);
   const [appliedDateFrom, setAppliedDateFrom] = useState<string>('');
   const [appliedDateTo, setAppliedDateTo] = useState<string>('');
-
-  const applyRelativeDateRange = (days: number) => {
-    const today = new Date();
-    const from = new Date(today);
-    from.setDate(today.getDate() - (days - 1));
-    const dateOnly = (value: Date) => value.toISOString().slice(0, 10);
-    setDraftDateFrom(dateOnly(from));
-    setDraftDateTo(dateOnly(today));
-  };
 
   const [districtMenuOpen, setDistrictMenuOpen] = useState(false);
   const [filterValidationError, setFilterValidationError] = useState<string | null>(null);
@@ -358,7 +344,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
         dateTo: nextTo
       });
       setSuccessMsg(
-        'Filtros aplicados a las noticias importadas y guardados para el próximo consumo del RSS del medio seleccionado.'
+        'Filtros aplicados a las noticias importadas y guardados para el próximo consumo del RSS oficial de RPP Noticias.'
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'No se pudieron aplicar los filtros.');
@@ -536,7 +522,6 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
     }
 
     if (!backendAvailable) {
-      if (medium !== "rpp") {setErrorMsg("Conecta el servidor para sincronizar este medio.");return;}
       setSyncing(true);
       setTimeout(() => {
         setSyncing(false);
@@ -563,7 +548,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
         additionalKeywords: effectiveAdditional,
         dateFrom: effectiveFrom || undefined,
         dateTo: effectiveTo || undefined
-      }, medium);
+      });
       setAppliedIncidentTypes(effectiveIncidentTypes);
       setAppliedLocationRefs(effectiveLocationRefs);
       setAppliedAdditionalKeywords(effectiveAdditional);
@@ -602,7 +587,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
         }
       } else {
         setErrorMsg(
-          err instanceof Error ? err.message : 'No se pudo sincronizar el medio seleccionado.'
+          err instanceof Error ? err.message : 'No se pudo sincronizar RPP Noticias RSS.'
         );
       }
     } finally {
@@ -664,7 +649,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
           upsertIncident(outcome.createdIncident);
         }
         setSuccessMsg(
-          `Noticia de ${reviewingItem.sourceName} ${outcome.createdIncident?.id || ''} aprobada y publicada en el mapa con ubicación aproximada (ofuscada 200–500 m).`
+          `Noticia RPP ${outcome.createdIncident?.id || ''} aprobada y publicada en el mapa con ubicación aproximada (ofuscada 200–500 m).`
         );
         setReviewingItem(null);
         await loadBackendWebData();
@@ -892,7 +877,6 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
   // Local filtering for demo mode (or matching backend-filtered items)
   const filteredNews = useMemo(() => {
     return newsItems.filter(item => {
-      if (item.source !== medium) return false;
       const combined = `${item.title}. ${item.excerpt}`;
 
       if (appliedDistricts.length > 0) {
@@ -950,7 +934,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
       return true;
     });
   }, [
-    newsItems, medium,
+    newsItems,
     appliedDistricts,
     appliedIncidentTypes,
     appliedLocationRefs,
@@ -967,7 +951,10 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
     Boolean(appliedDateFrom) ||
     Boolean(appliedDateTo);
 
-  const totalCount = filteredNews.length;
+  const totalCount =
+    backendAvailable && statusInfo?.stats && !hasActiveFilters
+      ? statusInfo.stats.total
+      : filteredNews.length;
   const pendingNewsCount = filteredNews.filter(n => n.status === 'Pendiente de validación').length;
   const verifiedNewsCount = filteredNews.filter(n => n.status === 'Verificado').length;
   const discardedNewsCount = filteredNews.filter(n => n.status === 'Descartado').length;
@@ -1046,7 +1033,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
               {backendAvailable ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold">
                   <Globe className="w-3.5 h-3.5 text-emerald-600" />
-                  Feed: {newsMedia[medium].name}
+                  Conexión activa ({statusInfo?.rssUrl || 'https://rpp.pe/rss'})
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
@@ -1057,7 +1044,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
             </div>
 
             <h3 className="font-extrabold text-base text-slate-900 pt-1">
-              {newsMedia[medium].name} — RSS oficial
+              RPP Noticias — RSS oficial
             </h3>
             <p className="text-xs text-slate-500 max-w-2xl">
               Consumo exclusivo desde backend del feed RSS oficial (título, extracto breve y enlace original). Ninguna noticia aparece automáticamente en el mapa público sin revisión humana y ubicación confirmada.
@@ -1071,7 +1058,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
             title={
               !isModeratorAuthenticated
                 ? 'Autentícate como moderador para habilitar Sincronizar noticias'
-                : 'Sincronizar máximo 20 noticias recientes del medio seleccionado'
+                : 'Sincronizar máximo 20 noticias recientes de RPP Noticias RSS'
             }
           >
             <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
@@ -1139,7 +1126,6 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
             </span>
           </div>
 
-          <label className="block text-xs font-semibold">Medios<select value={medium} disabled={syncing || lockedMedium} onChange={e => {setMedium(e.target.value as NewsMediaId);setSuccessMsg(null);setErrorMsg(null);}} className="mt-1 block w-full max-w-sm rounded-lg border border-slate-200 bg-white p-2 disabled:cursor-not-allowed disabled:bg-slate-100">{Object.entries(newsMedia).map(([id, m]) => <option key={id} value={id}>{m.name}</option>)}</select></label>
           {/* Group 1: Tipo de incidente */}
           <div className="space-y-2">
             <label className="block text-[11px] font-bold text-slate-700">
@@ -1334,17 +1320,32 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
               />
             </div>
 
-            {/* Date presets and manual range */}
-            <div className="md:col-span-5">
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Periodo</label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" onClick={() => applyRelativeDateRange(7)} className="px-2.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-bold">Última semana</button>
-                <button type="button" onClick={() => applyRelativeDateRange(30)} className="px-2.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-bold">Último mes</button>
-                <span className="text-[10px] text-slate-400">o escoge un rango:</span>
-                <input type="date" aria-label="Fecha desde web" value={draftDateFrom} onChange={e => setDraftDateFrom(e.target.value)} className="min-w-0 flex-1 px-2 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs" />
-                <span className="text-slate-400">—</span>
-                <input type="date" aria-label="Fecha hasta web" value={draftDateTo} onChange={e => setDraftDateTo(e.target.value)} className="min-w-0 flex-1 px-2 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs" />
-              </div>
+            {/* Fecha desde */}
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Fecha desde
+              </label>
+              <input
+                type="date"
+                aria-label="Fecha desde web"
+                value={draftDateFrom}
+                onChange={e => setDraftDateFrom(e.target.value)}
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs"
+              />
+            </div>
+
+            {/* Fecha hasta */}
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Fecha hasta
+              </label>
+              <input
+                type="date"
+                aria-label="Fecha hasta web"
+                value={draftDateTo}
+                onChange={e => setDraftDateTo(e.target.value)}
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs"
+              />
             </div>
 
             {/* Apply / Clear buttons */}
@@ -1559,7 +1560,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
       {/* Imported News Cards List */}
       {loading ? (
         <div className="bg-white p-10 rounded-3xl border border-slate-200 text-center text-xs text-slate-500">
-          Cargando noticias del medio seleccionado...
+          Cargando noticias de RPP Noticias...
         </div>
       ) : visibleNews.length === 0 ? (
         <div className="bg-white p-10 rounded-3xl border border-slate-200 text-center space-y-2">
@@ -1571,8 +1572,8 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
           </p>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
             {hasActiveFilters
-              ? 'Prueba ajustando o limpiando los filtros activos, o presiona “Sincronizar noticias” para consultar el RSS del medio seleccionado.'
-              : 'Todas las noticias importadas han sido revisadas. Presiona “Sincronizar noticias” para consultar el feed RSS del medio seleccionado.'}
+              ? 'Prueba ajustando o limpiando los filtros activos, o presiona “Sincronizar noticias” para consultar el RSS oficial de RPP Noticias.'
+              : 'Todas las noticias importadas han sido revisadas. Presiona “Sincronizar noticias” para consultar el feed RSS oficial de RPP Noticias.'}
           </p>
         </div>
       ) : (
@@ -1847,7 +1848,7 @@ export const WebSourcesTab: React.FC<{ initialMedium?: NewsMediaId; lockedMedium
 
             <form onSubmit={handleConfirmLinkIncident} className="p-5 space-y-4 text-xs">
               <p className="text-slate-600">
-                Selecciona el incidente ya registrado que coincide con esta noticia para usarla como respaldo informativo.
+                Selecciona el incidente ya registrado que coincide con esta noticia de RPP Noticias para usarla como respaldo informativo.
               </p>
 
               <div>
