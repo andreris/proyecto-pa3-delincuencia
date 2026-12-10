@@ -91,7 +91,9 @@ export const IncidentDetailModal: React.FC<IncidentDetailModalProps> = ({
           {/* Validation Status */}
           <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
             <span className="text-slate-500 font-medium">Estado de moderación:</span>
-            {incident.status === 'Verificado' ? (
+            {incident.isDemo ? (
+              <span className="rounded-full bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-900">Demostración</span>
+            ) : incident.status === 'Verificado' ? (
               <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700 bg-emerald-100/70 px-2.5 py-1 rounded-full border border-emerald-300">
                 <CheckCircle2 className="w-4 h-4" /> Verificado por moderadores
               </span>

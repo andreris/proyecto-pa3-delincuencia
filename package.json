@@ -17,6 +17,7 @@
     "test": "tsx --test server/tests/*.test.ts tests/*.test.ts"
   },
   "dependencies": {
+    "@azure/event-hubs": "^6",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/cors": "^2.8.19",

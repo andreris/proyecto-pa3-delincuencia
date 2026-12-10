@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useIncidents } from '../../context/IncidentContext';
 import { LeafletMap } from '../Map/LeafletMap';
 import { IncidentList } from './IncidentList';
@@ -17,10 +17,11 @@ import {
 } from 'lucide-react';
 
 interface MapViewProps {
+  onOpenPublication: (incident: IncidentReport) => void;
   onOpenReportModal: () => void;
 }
 
-export const MapView: React.FC<MapViewProps> = ({ onOpenReportModal }) => {
+export const MapView: React.FC<MapViewProps> = ({ onOpenReportModal, onOpenPublication }) => {
   const {
     filteredIncidents,
     selectedIncident,
@@ -32,12 +33,12 @@ export const MapView: React.FC<MapViewProps> = ({ onOpenReportModal }) => {
   const [mobileTab, setMobileTab] = useState<'map' | 'list'>('map');
   const [detailModalOpen, setDetailModalOpen] = useState(false);
 
-  const handleSelectIncident = (incident: IncidentReport | null) => {
+  const handleSelectIncident = useCallback((incident: IncidentReport | null) => {
     setSelectedIncident(incident);
     if (incident) {
       setDetailModalOpen(true);
     }
-  };
+  }, [setSelectedIncident]);
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden relative">
@@ -97,6 +98,7 @@ export const MapView: React.FC<MapViewProps> = ({ onOpenReportModal }) => {
             incidents={filteredIncidents}
             selectedIncident={selectedIncident}
             onSelectIncident={handleSelectIncident}
+            onOpenPublication={onOpenPublication}
             center={mapCenter}
             zoom={mapZoom}
             className="h-full w-full"

@@ -133,6 +133,15 @@ export const SCHEMA_STATEMENTS = [
     updated_by TEXT
   )`,
 
+  `CREATE TABLE IF NOT EXISTS community_activity (
+    id TEXT PRIMARY KEY,
+    incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    author TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_community_activity_incident ON community_activity(incident_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_social_posts_status ON social_posts(status)`,
   `CREATE INDEX IF NOT EXISTS idx_social_posts_published_at ON social_posts(published_at)`,
   `CREATE INDEX IF NOT EXISTS idx_web_news_status ON web_news(status)`,
@@ -162,6 +171,11 @@ export const SOCIAL_POST_COLUMN_MIGRATIONS = [
 ];
 
 export const INCIDENT_COLUMN_MIGRATIONS = [
+  `ALTER TABLE incidents ADD COLUMN fabric_due_at TEXT`,
+  `ALTER TABLE incidents ADD COLUMN community_author TEXT`,
+  `ALTER TABLE incidents ADD COLUMN community_avatar TEXT`,
+  `ALTER TABLE incidents ADD COLUMN community_owner TEXT`,
+  `ALTER TABLE incidents ADD COLUMN community_media TEXT`,
   `ALTER TABLE incidents ADD COLUMN location_status TEXT`,
   `ALTER TABLE incidents ADD COLUMN location_confidence TEXT`,
   `ALTER TABLE incidents ADD COLUMN location_source TEXT`

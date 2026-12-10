@@ -1,5 +1,6 @@
 import { OAuth2Client } from 'google-auth-library';
 import express from 'express';
+import { createCommunityRouter } from './routes/communityRoutes.js';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import crypto from 'node:crypto';
@@ -36,7 +37,12 @@ export function createApp({ db, xService, webService }: AppDependencies) {
     })
   );
 
-  app.use(express.json({ limit: '256kb' }));
+  const parseJson = express.json({ limit: '256kb' });
+  const parsePublication = express.json({ limit: '7mb' });
+  app.use((req, res, next) => {
+    const parser = req.method === 'POST' && /^\/api\/community\/?$/.test(req.path) ? parsePublication : parseJson;
+    parser(req, res, next);
+  });
 
   const globalLimiter = rateLimit({
     windowMs: 60 * 1000,
@@ -128,6 +134,7 @@ export function createApp({ db, xService, webService }: AppDependencies) {
     });
   });
 
+  app.use('/api/community', createCommunityRouter(db));
   app.use('/api/incidents', createIncidentRouter(db));
   app.use('/api/social', createSocialRouter(db, resolvedXService));
   app.use('/api/web', createWebRouter(db, resolvedWebService));

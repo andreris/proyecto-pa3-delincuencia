@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { AccessDialog } from './components/Auth/AccessDialog';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { IncidentProvider } from './context/IncidentContext';
+import { NetworkView } from '../components/Network/NetworkView';
+import type { IncidentReport } from '../types';
+import { IncidentProvider, useIncidents } from './context/IncidentContext';
 import { Navbar } from './components/Navigation/Navbar';
 import { LandingPage } from './components/Landing/LandingPage';
 import { MapView } from './components/Dashboard/MapView';
@@ -17,7 +19,7 @@ import { OfflineIndicator } from '../components/PWA/OfflineIndicator';
 
 import {MobileMapView} from './components/Dashboard/MobileMapView';
 
-type AppTab = 'landing' | 'map' | 'routes' | 'sos' | 'moderation' | 'profile';
+type AppTab = 'landing' | 'red' | 'map' | 'routes' | 'sos' | 'moderation' | 'profile';
 
 function MainApp() {
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 767px)').matches);
@@ -30,7 +32,27 @@ function MainApp() {
   const { isModerator } = useAuth();
   const [accessOpen, setAccessOpen] = useState(false);
   React.useEffect(() => { setCurrentTab(tab => isModerator ? "moderation" : tab === "moderation" ? "map" : tab); }, [isModerator]);
-  const [currentTab, setCurrentTab] = useState<AppTab>('map');
+  const [focusId, setFocusId] = useState(() => new URLSearchParams(window.location.search).get('incidente') || undefined);
+  const [currentTab, setCurrentTab] = useState<AppTab>(() => focusId ? 'red' : 'map');
+  const { resetFilters, setSelectedIncident, setMapCenter, setMapZoom } = useIncidents();
+
+  function openPublication(id: string) {
+    setFocusId(id);
+    setCurrentTab('red');
+  }
+
+  const openMapPublication = useCallback((incident: IncidentReport) => {
+    setFocusId(incident.id);
+    setCurrentTab('red');
+  }, []);
+
+  function openOnMap(incident: IncidentReport) {
+    resetFilters();
+    setSelectedIncident(incident);
+    setMapCenter([incident.approxLocation.lat, incident.approxLocation.lng]);
+    setMapZoom(15);
+    setCurrentTab('map');
+  }
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isSosModalOpen, setIsSosModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -63,10 +85,14 @@ function MainApp() {
 
         {currentTab === 'map' && (mobile ? <MobileMapView /> :
           <MapView
+            onOpenPublication={openMapPublication}
             onOpenReportModal={() => setIsReportModalOpen(true)}
           />
         )}
 
+        {currentTab === 'red' && <div className="h-full w-full max-w-4xl self-center">
+          <NetworkView focusId={focusId} onMap={openOnMap} />
+        </div>}
         {currentTab === 'routes' && <PreventiveRoutesView mobile={mobile} />}
 
         {currentTab === 'sos' && <TrustedContactsView />}
@@ -87,6 +113,7 @@ function MainApp() {
       {/* Global Modals */}
       <ReportIncidentModal
         isOpen={isReportModalOpen}
+        onPublished={openPublication}
         onClose={() => setIsReportModalOpen(false)}
       />
 

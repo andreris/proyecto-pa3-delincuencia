@@ -1,10 +1,13 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import type { CommunityCategory } from '../../server/src/community';
+import { matchesCategories } from '../components/Network/Categories';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { IncidentReport, TrustedContact, ReportStatus, ModerationLog } from '../types';
 import { DEMO_INCIDENTS, DEMO_TRUSTED_CONTACTS, EXTRA_DEMO_INCIDENTS } from '../data/demoData';
 import { checkBackendHealth, fetchBackendIncidents, isBackendConfigured } from '../services/apiClient';
 
 interface FilterState {
   category: string;
+  categories?: CommunityCategory[];
   district: string;
   riskLevel: string;
   timeRange: string;
@@ -25,7 +28,7 @@ interface IncidentContextType {
   setMapCenter: (coords: [number, number]) => void;
   mapZoom: number;
   setMapZoom: (zoom: number) => void;
-  addIncident: (data: Omit<IncidentReport, 'id' | 'status' | 'falseReportFlags' | 'helpfulCount' | 'createdAt'>) => string;
+  refreshIncidents: () => Promise<void>;
   upsertIncident: (report: IncidentReport) => void;
   verifyIncident: (id: string, moderatorName: string) => void;
   discardIncident: (id: string, moderatorName: string, reason?: string) => void;
@@ -48,6 +51,7 @@ interface IncidentContextType {
 
 const DEFAULT_FILTERS: FilterState = {
   category: 'all',
+  categories: [],
   district: 'all',
   riskLevel: 'all',
   timeRange: 'all',
@@ -62,7 +66,7 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const saved = localStorage.getItem('vigila_pe_incidents');
       if (!saved) return DEMO_INCIDENTS;
-      const previous: IncidentReport[] = JSON.parse(saved);
+      const previous: IncidentReport[] = JSON.parse(saved).filter((item: IncidentReport) => !item.communityAuthor);
       const known = new Set(previous.map(item => item.id));
       return [...previous, ...EXTRA_DEMO_INCIDENTS.filter(item => !known.has(item.id))];
     } catch {
@@ -102,7 +106,7 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [lastSosData, setLastSosData] = useState<{ lat: number; lng: number; timestamp: string } | null>(null);
 
   useEffect(() => {
-    localStorage.setItem('vigila_pe_incidents', JSON.stringify(incidents));
+    localStorage.setItem('vigila_pe_incidents', JSON.stringify(incidents.filter(item => !item.communityAuthor)));
   }, [incidents]);
 
   useEffect(() => {
@@ -113,78 +117,42 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     localStorage.setItem('vigila_pe_mod_logs', JSON.stringify(moderationLogs));
   }, [moderationLogs]);
 
-  // Probe optional Express backend on startup (safe fallback to Modo demo if unavailable)
-  useEffect(() => {
-    if (!isBackendConfigured()) {
-      setBackendAvailable(false);
-      setXConfigured(false);
-      return;
-    }
-
-    let cancelled = false;
-    (async () => {
-      const health = await checkBackendHealth();
-      if (cancelled || !health?.ok) {
-        setBackendAvailable(false);
-        setXConfigured(false);
-        return;
-      }
-
-      setBackendAvailable(true);
-      setXConfigured(Boolean(health.xConfigured));
-
-      try {
-        const serverIncidents = await fetchBackendIncidents(null, false);
-        if (!cancelled && serverIncidents.length > 0) {
-          setIncidents(prev => {
-            const existingIds = new Set(prev.map(i => i.id));
-            const fresh = serverIncidents.filter(i => !existingIds.has(i.id));
-            return fresh.length > 0 ? [...fresh, ...prev] : prev;
-          });
-        }
-      } catch {
-        // Keep demo incidents if fetch fails
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+  const backendIds = useRef(new Set<string>());
+  const refreshVersion = useRef(0);
+  const refreshIncidents = useCallback(async () => {
+    const version = ++refreshVersion.current;
+    const fresh = await fetchBackendIncidents(null, false);
+    if (version !== refreshVersion.current) return;
+    const previousIds = backendIds.current;
+    const currentIds = new Set(fresh.map(item => item.id));
+    backendIds.current = currentIds;
+    setIncidents(prev => [...fresh, ...prev.filter(item =>
+      !item.communityAuthor && !previousIds.has(item.id) && !currentIds.has(item.id)
+    )]);
   }, []);
 
-  const resetFilters = () => {
-    setFilters(DEFAULT_FILTERS);
-  };
-
-  const addIncident = (
-    data: Omit<IncidentReport, 'id' | 'status' | 'falseReportFlags' | 'helpfulCount' | 'createdAt'>
-  ): string => {
-    const id = `VIG-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    
-    // Privacy protection: slightly randomize coordinates by ~100m to avoid pinpointing exact residences
-    const jitterLat = (Math.random() - 0.5) * 0.0012;
-    const jitterLng = (Math.random() - 0.5) * 0.0012;
-
-    const newReport: IncidentReport = {
-      ...data,
-      id,
-      approxLocation: {
-        lat: Number((data.approxLocation.lat + jitterLat).toFixed(5)),
-        lng: Number((data.approxLocation.lng + jitterLng).toFixed(5)),
-        address: data.approxLocation.address || 'Zona referencial en ' + data.district
-      },
-      status: 'Pendiente de validación',
-      falseReportFlags: 0,
-      helpfulCount: 1,
-      source: data.source || 'citizen',
-      createdAt: new Date().toISOString()
+  useEffect(() => {
+    if (!isBackendConfigured()) return;
+    let cancelled = false;
+    const refresh = async () => {
+      const health = await checkBackendHealth();
+      if (cancelled) return;
+      setBackendAvailable(Boolean(health?.ok));
+      setXConfigured(Boolean(health?.xConfigured));
+      if (health?.ok) await refreshIncidents().catch(() => {});
     };
+    void refresh();
+    window.addEventListener('online', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', refresh);
+    };
+  }, [refreshIncidents]);
 
-    setIncidents(prev => [newReport, ...prev]);
-    return id;
-  };
+  const resetFilters = () => setFilters(DEFAULT_FILTERS);
 
   const upsertIncident = (report: IncidentReport) => {
+    if (report.communityAuthor) refreshVersion.current++;
     setIncidents(prev => {
       const exists = prev.some(i => i.id === report.id);
       if (exists) {
@@ -303,11 +271,12 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const publicIncidents = incidents.filter(
     item =>
       item.status !== 'Descartado' &&
-      ((item.source !== 'x' && item.source !== 'rpp') || item.status === 'Verificado')
+      (!item.source || item.source === 'citizen' || item.status === 'Verificado')
   );
 
   // Filter computation (strictly excludes discarded items and unverified X-sourced reports from public map/feed)
   const filteredIncidents = publicIncidents.filter(item => {
+    if (!matchesCategories(item.category, filters.categories ?? [])) return false;
     if (filters.category !== 'all' && item.category !== filters.category) return false;
     if (filters.district !== 'all' && !item.district.toLowerCase().includes(filters.district.toLowerCase()) && filters.district !== 'Todos los distritos') {
       return false;
@@ -343,7 +312,7 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setMapCenter,
         mapZoom,
         setMapZoom,
-        addIncident,
+        refreshIncidents,
         upsertIncident,
         verifyIncident,
         discardIncident,

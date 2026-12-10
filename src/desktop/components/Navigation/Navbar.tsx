@@ -18,8 +18,8 @@ import {
 } from 'lucide-react';
 
 interface NavbarProps {
-  currentTab: 'landing' | 'map' | 'routes' | 'sos' | 'moderation' | 'profile';
-  setCurrentTab: (tab: 'landing' | 'map' | 'routes' | 'sos' | 'moderation' | 'profile') => void;
+  currentTab: 'landing' | 'red' | 'map' | 'routes' | 'sos' | 'moderation' | 'profile';
+  setCurrentTab: (tab: 'landing' | 'red' | 'map' | 'routes' | 'sos' | 'moderation' | 'profile') => void;
   onLogin: () => void;
   onOpenReportModal: () => void;
   onOpenSosModal: () => void;
@@ -40,7 +40,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Count pending reports for badge
   const pendingCount = incidents.filter(i => i.status === 'Pendiente de validación').length;
 
-  const handleNavClick = (tab: 'landing' | 'map' | 'routes' | 'sos' | 'moderation' | 'profile') => {
+  const handleNavClick = (tab: 'landing' | 'red' | 'map' | 'routes' | 'sos' | 'moderation' | 'profile') => {
     setCurrentTab(tab);
     setMobileMenuOpen(false);
   };
@@ -74,7 +74,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => handleNavClick('landing')}
           className="flex items-center gap-2.5 text-left group focus:outline-none"
         >
-          <img src="/vigila-logo.png" alt="Vigila.pe, ir al inicio" className="w-28 sm:w-32 h-10 object-cover object-[center_54%]" />
+          <img src="/vigila-logo-white.png" alt="Vigila.pe, ir al inicio" className="w-28 sm:w-32 h-10 object-contain" />
         </button>
 
         {/* Main Navigation (Desktop) */}
@@ -100,6 +100,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <MapPin className="w-3.5 h-3.5" />
             Mapa en vivo
+          </button>
+
+          <button
+            onClick={() => handleNavClick('red')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              currentTab === 'red' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5" />
+            Red
           </button>
 
           <button

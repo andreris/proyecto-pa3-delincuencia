@@ -224,7 +224,10 @@ export const PreventiveRoutesView: React.FC<{mobile?: boolean; premium?: boolean
       const quieter = routes.reduce((best, r) => r.reports < best.reports ? r : best);
       if (request.current !== id) return;
       setOptions(quieter === routes[0] ? [routes[0]] : [routes[0], quieter]);
-      if (mobile && !premium) promoDialog.current?.showModal();
+      if (mobile) {
+        setFiltersOpen(false);
+        sheet.current?.scrollTo(0, 0);
+      }
       setChosen(quieter === routes[0] ? 0 : 1);
       if (routes.length === 1) setMessage('El servicio encontró un solo trayecto.');
       else if (quieter === routes[0]) setMessage('La más rápida también tiene el menor número de reportes entre las alternativas.');
@@ -245,6 +248,7 @@ export const PreventiveRoutesView: React.FC<{mobile?: boolean; premium?: boolean
   }
 
   function restartRoute() {
+    sheet.current?.scrollTo(0, 0);
     setAddresses({Inicio: '', Llegada: ''});
     setPoints({});
     setOptions([]);
@@ -292,8 +296,8 @@ export const PreventiveRoutesView: React.FC<{mobile?: boolean; premium?: boolean
   if (mobile) return (
     <div style={{gridTemplateRows: editing ? 'minmax(0,1fr) minmax(0,88%)' : `minmax(0,1fr) min(${panelHeight}px, 100%)`}} className="grid h-full min-h-0 overflow-hidden bg-white font-sans">
       <div ref={mapPanel} className="relative isolate min-h-0 bg-slate-100">
-        {picking && <p className="pointer-events-none absolute top-3 left-3 z-[500] rounded-full bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow">Toca el mapa para marcar {picking.toLowerCase()}.</p>}
-        <LeafletMap showLocationLabel
+        {picking && <p className="pointer-events-none absolute top-3 left-16 right-14 z-[500] rounded-full bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow">Toca el mapa para marcar {picking.toLowerCase()}.</p>}
+        <LeafletMap showLocationLabel showBrandMark
           onLocateCoordinate={useGpsOrigin}
           incidents={publicIncidents}
           selectedIncident={null}
@@ -369,14 +373,28 @@ export const PreventiveRoutesView: React.FC<{mobile?: boolean; premium?: boolean
             </button>)}
         </div>}
         <div hidden={!!editing}>
-        <section ref={routeActions} className="space-y-3 border-b border-slate-200 px-4 pt-1.5 pb-3 text-sm">
-          {<button onClick={selected ? restartRoute : () => void calculate()} disabled={busy || !addresses.Inicio.trim() || !addresses.Llegada.trim()} className="w-full rounded-xl bg-blue-600 text-white py-2 font-bold disabled:opacity-50">{busy ? 'Calculando…' : selected ? 'Reiniciar ruta' : 'Calcular ruta'}</button>}
-          {options.map((r, i) => <button key={i} aria-pressed={chosen === i} onClick={() => setChosen(i)} className={`block w-full text-left border rounded-xl p-3 ${chosen === i ? 'bg-blue-50 border-blue-500' : ''}`}>
-            <strong>{i === 0 ? 'Más rápida estimada' : 'Menos reportes cercanos'}</strong><br/>{Math.max(1,Math.round(r.minutes))} min · {r.km.toFixed(1)} km · {r.reports} reportes
-          </button>)}
-          {selected && <p className="text-xs">Se cuentan reportes verificados a 300 m del trayecto. El tiempo es estimado sin tráfico en vivo.</p>}
-          {message && !picking && <p role="status" className="text-xs text-slate-700">{message}</p>}
+        <section ref={routeActions} className="space-y-3 px-4 pt-1.5 pb-3 text-sm">
+          <button type="button" onClick={selected ? restartRoute : () => void calculate()} disabled={busy || !addresses.Inicio.trim() || !addresses.Llegada.trim()}
+            className="w-full rounded-xl bg-blue-600 py-2 font-bold text-white disabled:opacity-50">
+            {busy ? 'Calculando…' : selected ? 'Reiniciar ruta' : 'Calcular ruta'}
+          </button>
+          {!selected && message && !picking && <p role="status" className="text-xs text-slate-700">{message}</p>}
         </section>
+        {selected && (
+          <section aria-label="Detalles del trayecto" className="space-y-3 border-b border-slate-200 px-4 pb-3 pt-2 text-sm">
+            {options.map((route, index) => (
+              <button type="button" key={index} aria-pressed={chosen === index} onClick={() => setChosen(index)}
+                className={`block w-full rounded-xl border p-3 text-left ${chosen === index ? 'border-blue-500 bg-blue-50' : ''}`}>
+                <strong>{index === 0 ? 'Más rápida estimada' : 'Menos reportes cercanos'}</strong>
+                <br />{Math.max(1, Math.round(route.minutes))} min · {route.km.toFixed(1)} km · {route.reports} reportes
+              </button>
+            ))}
+            <p className="text-xs">Se cuentan reportes verificados a 300 m del trayecto. El tiempo es estimado sin tráfico en vivo.</p>
+            {message && !picking && <p role="status" className="text-xs text-slate-700">{message}</p>}
+            {!premium && <button type="button" onClick={() => promoDialog.current?.showModal()}
+              className="min-h-11 text-xs font-semibold text-blue-700">Ver Vigila Premium</button>}
+          </section>
+        )}
 
         <section aria-labelledby="route-location-heading" className="border-b border-slate-200 px-4 py-3">
           <h3 id="route-location-heading" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600"><LocateFixed size={14}/>Ubicación actual</h3>

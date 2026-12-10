@@ -1,6 +1,7 @@
+import { categoryInfo } from '../../../components/Network/Categories';
 import React from 'react';
 import { useIncidents } from '../../context/IncidentContext';
-import { IncidentReport, IncidentCategory } from '../../types/index';
+import { IncidentReport } from '../../types/index';
 import { PERU_DISTRICTS } from '../../data/demoData';
 import { sanitizeExternalText } from '../../../utils/sanitize';
 import {
@@ -41,20 +42,9 @@ export const IncidentList: React.FC<IncidentListProps> = ({ onSelectIncident, cl
     onSelectIncident(incident);
   };
 
-  const getCategoryIcon = (category: IncidentCategory) => {
-    switch (category) {
-      case 'asalto':
-      case 'robo':
-        return <ShieldAlert className="w-4 h-4 text-red-500" />;
-      case 'extorsion':
-        return <AlertTriangle className="w-4 h-4 text-red-600" />;
-      case 'accidente':
-        return <AlertCircle className="w-4 h-4 text-amber-500" />;
-      case 'actividad_sospechosa':
-        return <Eye className="w-4 h-4 text-amber-600" />;
-      default:
-        return <Info className="w-4 h-4 text-blue-500" />;
-    }
+  const getCategoryIcon = (category: IncidentReport['category']) => {
+    const Icon = categoryInfo(category).icon;
+    return <Icon className="w-4 h-4" />;
   };
 
   return (
@@ -130,6 +120,9 @@ export const IncidentList: React.FC<IncidentListProps> = ({ onSelectIncident, cl
             <option value="robo">Robo de bienes</option>
             <option value="asalto">Asalto a transeúnte</option>
             <option value="extorsion">Extorsión / Cupos</option>
+            <option value="incendio">Incendio</option>
+            <option value="acoso">Acoso</option>
+            <option value="arma">Arma</option>
             <option value="accidente">Accidente de tránsito</option>
             <option value="actividad_sospechosa">Actividad sospechosa</option>
             <option value="hurto_menor">Arrebato / Celular</option>
@@ -192,7 +185,7 @@ export const IncidentList: React.FC<IncidentListProps> = ({ onSelectIncident, cl
                   <div className="flex items-center gap-1.5">
                     {getCategoryIcon(item.category)}
                     <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
-                      {item.category.replace('_', ' ')}
+                      {categoryInfo(item.category).label}
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
@@ -201,7 +194,9 @@ export const IncidentList: React.FC<IncidentListProps> = ({ onSelectIncident, cl
                         Fuente: X
                       </span>
                     )}
-                    {item.status === 'Verificado' ? (
+                    {item.isDemo ? (
+                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-900">Demostración</span>
+                    ) : item.status === 'Verificado' ? (
                       <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                         <CheckCircle2 className="w-3 h-3" /> Verificado
                       </span>

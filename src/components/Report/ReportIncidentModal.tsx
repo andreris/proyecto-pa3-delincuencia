@@ -1,38 +1,41 @@
-import React, { useState } from 'react';
+import { getPublicAvatar } from '../Profile/PublicAvatar';
+import { COMMUNITY_CATEGORIES, MAX_MEDIA_BYTES, MEDIA_TYPES } from '../../../server/src/community';
+import { CategoryBadge } from '../Network/Categories';
+import { encodeAttachment, publishIncident } from '../../services/communityClient';
+import { LeafletMap } from '../Map/LeafletMap';
+import React, { useRef, useState } from 'react';
 import { useIncidents } from '../../context/IncidentContext';
-import { useAuth } from '../../context/AuthContext';
+import type { UserProfile } from '../../types';
 import { IncidentCategory, RiskLevel } from '../../types';
-import { PERU_DISTRICTS } from '../../data/demoData';
+import { DISTRICT_APPROX_COORDS, PERU_DISTRICTS } from '../../data/demoData';
 import {
   AlertTriangle,
   ShieldAlert,
-  Info,
   MapPin,
   Calendar,
   Clock,
   FileText,
-  UploadCloud,
   CheckCircle2,
-  LocateFixed,
   Lock,
   EyeOff
 } from 'lucide-react';
 
 interface ReportIncidentModalProps {
   isOpen: boolean;
+  currentUser: UserProfile | null;
   onClose: () => void;
-  onOpenMapToPick?: () => void;
+  onPublished?: (id: string) => void;
   initialCoords?: { lat: number; lng: number } | null;
 }
 
 export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
   isOpen,
+  currentUser,
   onClose,
-  onOpenMapToPick,
+  onPublished,
   initialCoords = null
 }) => {
-  const { addIncident } = useIncidents();
-  const { currentUser } = useAuth();
+  const { upsertIncident } = useIncidents();
 
   const [category, setCategory] = useState<IncidentCategory>('asalto');
   const [riskLevel, setRiskLevel] = useState<RiskLevel>('medio');
@@ -45,8 +48,11 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
   });
   const [district, setDistrict] = useState(currentUser?.district || 'Lima (Cercado)');
   const [address, setAddress] = useState('');
-  const [lat, setLat] = useState<number>(initialCoords?.lat || -12.055);
-  const [lng, setLng] = useState<number>(initialCoords?.lng || -77.035);
+  const [coords, setCoords] = useState(initialCoords);
+  const [showPicker, setShowPicker] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const [posting, setPosting] = useState(false);
+  const requestId = useRef<string | null>(null);
   const [evidenceNote, setEvidenceNote] = useState('');
   const [gpsLoading, setGpsLoading] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
@@ -63,11 +69,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
     navigator.geolocation.getCurrentPosition(
       pos => {
         setGpsLoading(false);
-        setLat(Number(pos.coords.latitude.toFixed(5)));
-        setLng(Number(pos.coords.longitude.toFixed(5)));
-        if (!address) {
-          setAddress('Coordenadas capturadas por GPS');
-        }
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
       },
       err => {
         setGpsLoading(false);
@@ -77,7 +79,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -91,35 +93,40 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
       return;
     }
 
-    const reportId = addIncident({
-      category,
-      riskLevel,
-      title: title.trim(),
-      description: description.trim(),
-      date,
-      time,
-      district,
-      approxLocation: {
-        lat,
-        lng,
-        address: address.trim() || `Zona referencial en ${district}`
-      },
-      isDemo: false,
-      evidenceNote: evidenceNote.trim() || undefined,
-      reportedByRole: currentUser?.userType
-        ? currentUser.userType === 'peaton'
-          ? 'Peatón'
-          : currentUser.userType === 'conductor'
-          ? 'Conductor'
-          : 'Comerciante'
-        : 'Ciudadano'
-    });
+    if (!coords) {
+      setErrorMsg('Marca la ubicación del incidente en el mapa o usa el GPS.');
+      return;
+    }
 
-    setSubmittedId(reportId);
+    setPosting(true);
+    try {
+      requestId.current ??= crypto.randomUUID();
+      const { incident } = await publishIncident({
+        id: requestId.current, category, riskLevel, title, description, date, time, district,
+        approxLocation: { ...coords, address: address.trim() },
+        evidenceNote: evidenceNote.trim() || undefined,
+        reportedByRole: currentUser?.userType === 'peaton' ? 'Peatón'
+          : currentUser?.userType === 'conductor' ? 'Conductor'
+          : currentUser?.userType === 'comerciante' ? 'Comerciante' : 'Ciudadano',
+        avatar: getPublicAvatar(currentUser?.uid),
+        media: await Promise.all(files.map(encodeAttachment))
+      });
+      upsertIncident(incident);
+      setSubmittedId(incident.id);
+      requestId.current = null;
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'No se pudo publicar el incidente.');
+    } finally {
+      setPosting(false);
+    }
   };
 
   const handleResetAndClose = () => {
+    requestId.current = null;
     setSubmittedId(null);
+    setFiles([]);
+    setCoords(initialCoords);
+    setShowPicker(false);
     setTitle('');
     setDescription('');
     setAddress('');
@@ -139,7 +146,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-base text-white">Registrar nuevo incidente</h3>
-              <p className="text-xs text-blue-200">Reporte anónimo y seguro para la comunidad</p>
+              <p className="text-xs text-blue-200">Se publicará con tu alias de Red</p>
             </div>
           </div>
 
@@ -155,7 +162,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
                 Reporte registrado con éxito
               </span>
-              <h4 className="font-extrabold text-xl text-slate-900 mt-2">Folio: {submittedId}</h4>
+              <h4 className="font-extrabold text-xl text-slate-900 mt-2">Incidente publicado</h4>
               <p className="text-xs text-slate-600 mt-1 max-w-sm mx-auto">
                 Tu reporte ha ingresado con estado <strong className="text-amber-700">“Pendiente de validación”</strong>. Los moderadores comunitarios revisarán la información para proteger a todos.
               </p>
@@ -164,14 +171,16 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
             <div className="bg-slate-50 p-4 rounded-xl text-xs text-slate-600 text-left space-y-2 border border-slate-200">
               <div className="flex items-center gap-2 text-slate-800 font-semibold">
                 <Lock className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>Privacidad garantizada</span>
+                <span>Ubicación aproximada</span>
               </div>
               <p className="text-[11px] text-slate-500">
-                La ubicación pública se muestra de manera <strong>aproximada</strong> para resguardar la identidad del denunciante y las víctimas. Tus datos personales jamás son expuestos.
+                La ubicación pública se muestra de manera <strong>aproximada</strong> para resguardar la identidad del denunciante y las víctimas.
               </p>
             </div>
 
-            <div className="pt-2">
+            <div className="space-y-2 pt-2">
+              {onPublished && <button type="button" onClick={() => { handleResetAndClose(); onPublished(submittedId); }}
+                className="w-full rounded-xl bg-[#0077B6] px-4 py-3 text-sm font-semibold text-white">Ver publicación en Red</button>}
               <button
                 onClick={handleResetAndClose}
                 className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-md transition-all"
@@ -182,7 +191,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
           </div>
         ) : (
           /* Form Content */
-          <form onSubmit={handleSubmit} className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-none touch-pan-y p-4">
+          <form aria-busy={posting} onSubmit={handleSubmit} className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-none touch-pan-y p-4">
             {/* Privacy Alert Reminder */}
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-blue-900">
               <EyeOff className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
@@ -195,7 +204,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
             </div>
 
             {errorMsg && (
-              <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-xl text-xs flex items-center gap-2">
+              <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-xl text-xs flex items-center gap-2" role="alert">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -207,27 +216,11 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
                 Categoría del incidente *
               </label>
               <div className="grid grid-cols-2 gap-2">
-                {[
-                  { id: 'robo', label: 'Robo de bienes' },
-                  { id: 'asalto', label: 'Asalto a mano armada' },
-                  { id: 'extorsion', label: 'Extorsión / Cupos' },
-                  { id: 'accidente', label: 'Accidente vial' },
-                  { id: 'actividad_sospechosa', label: 'Actividad sospechosa' },
-                  { id: 'hurto_menor', label: 'Arrebato al paso' }
-                ].map(c => (
-                  <button
-                    type="button"
-                    key={c.id}
-                    onClick={() => setCategory(c.id as IncidentCategory)}
-                    className={`py-2 px-2.5 rounded-xl border text-xs font-semibold text-center transition-all ${
-                      category === c.id
-                        ? 'border-blue-600 bg-blue-50 text-blue-800 ring-2 ring-blue-500/20'
-                        : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {c.label}
-                  </button>
-                ))}
+                {COMMUNITY_CATEGORIES.map(value => <button type="button" key={value}
+                  onClick={() => setCategory(value)} aria-pressed={category === value}
+                  className="min-h-11 rounded-xl border border-slate-200 aria-pressed:border-[#0077B6] aria-pressed:bg-[#CAF0F8]">
+                  <CategoryBadge category={value} />
+                </button>)}
               </div>
             </div>
 
@@ -363,24 +356,41 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
               </div>
             </div>
 
-            {/* Geolocation selector helper */}
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[11px] text-slate-600">
-                <span className="font-semibold text-slate-800">Ubicación GPS: </span>
-                <span>Lat: {lat.toFixed(4)}, Lng: {lng.toFixed(4)}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleUseGps}
-                  disabled={gpsLoading}
-                  className="px-2.5 py-1.5 rounded-lg bg-blue-100 text-blue-800 hover:bg-blue-200 text-xs font-semibold flex items-center gap-1 active:scale-95"
-                >
-                  <LocateFixed className="w-3.5 h-3.5" />
-                  {gpsLoading ? 'Obteniendo...' : 'Capturar mi GPS'}
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs font-semibold">{coords ? 'Ubicación seleccionada' : 'Ubicación del incidente *'}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setShowPicker(value => !value)} aria-expanded={showPicker}
+                  className="min-h-11 rounded-lg bg-blue-100 px-3 text-xs font-semibold text-blue-900">
+                  {showPicker ? 'Cerrar selector' : 'Marcar en el mapa'}
+                </button>
+                <button type="button" onClick={handleUseGps} disabled={gpsLoading}
+                  className="min-h-11 rounded-lg bg-blue-100 px-3 text-xs font-semibold text-blue-900">
+                  {gpsLoading ? 'Obteniendo ubicación…' : 'Usar mi GPS'}
                 </button>
               </div>
+              {showPicker && <LeafletMap incidents={[]} selectedIncident={null} zoom={14}
+                center={[(coords ?? DISTRICT_APPROX_COORDS[district])?.lat ?? -12.055, (coords ?? DISTRICT_APPROX_COORDS[district])?.lng ?? -77.035]}
+                isPickingLocation pickedCoords={coords} onPickCoordinate={setCoords} showLegend={false} className="h-52 w-full rounded-lg" />}
             </div>
+
+            <label className="block space-y-1 text-xs">
+              <span className="font-bold">Fotos o videos (opcional)</span>
+              <input type="file" multiple accept={MEDIA_TYPES.join(',')} disabled={posting}
+                className="block w-full rounded-xl border border-slate-200 p-2"
+                onChange={event => {
+                  const selected = Array.from(event.currentTarget.files ?? []);
+                  if (selected.length > 2 || selected.some(file => !MEDIA_TYPES.some(type => type === file.type)) ||
+                      selected.reduce((total, file) => total + file.size, 0) > MAX_MEDIA_BYTES) {
+                    event.currentTarget.value = '';
+                    setFiles([]);
+                    setErrorMsg('Elige hasta dos archivos JPG, PNG, WebP, MP4 o WebM de 5 MB en total.');
+                    return;
+                  }
+                  setFiles(selected);
+                  setErrorMsg('');
+                }} />
+              <span className="block text-slate-600">Hasta dos archivos y 5 MB en total. Evita mostrar rostros, documentos o datos personales.</span>
+            </label>
 
             {/* Evidence attachment with strict warning */}
             <div>
@@ -403,16 +413,16 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({
             <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={handleResetAndClose}
+                onClick={handleResetAndClose} disabled={posting}
                 className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
               >
                 Cancelar
               </button>
               <button
-                type="submit"
+                type="submit" disabled={posting || gpsLoading}
                 className="px-5 py-2.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md transition-all"
               >
-                Enviar reporte ciudadano
+                {posting ? 'Publicando…' : 'Enviar reporte ciudadano'}
               </button>
             </div>
           </form>

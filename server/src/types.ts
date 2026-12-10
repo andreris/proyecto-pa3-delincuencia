@@ -3,6 +3,9 @@ export type IncidentCategory =
   | 'robo'
   | 'extorsion'
   | 'asalto'
+  | 'acoso'
+  | 'arma'
+  | 'incendio'
   | 'accidente'
   | 'actividad_sospechosa'
   | 'hurto_menor'
@@ -55,6 +58,9 @@ export interface IncidentReportRecord {
   locationStatus?: LocationStatus;
   locationConfidence?: LocationConfidence;
   locationSource?: LocationSource;
+  communityAuthor?: string;
+  communityAvatar?: string;
+  communityHasMedia?: boolean;
   createdAt: string;
 }
 

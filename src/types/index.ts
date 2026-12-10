@@ -1,7 +1,11 @@
+import type { NewsMediaId } from '../../server/src/newsMedia';
 export type IncidentCategory = 
   | 'robo' 
   | 'extorsion' 
   | 'asalto' 
+  | 'acoso'
+  | 'arma'
+  | 'incendio'
   | 'accidente' 
   | 'actividad_sospechosa' 
   | 'hurto_menor'
@@ -47,11 +51,14 @@ export interface IncidentReport {
   falseReportFlags: number;
   helpfulCount: number;
   reportedByRole: 'Peatón' | 'Conductor' | 'Comerciante' | 'Ciudadano';
-  source?: 'citizen' | 'x' | 'rpp';
+  source?: 'citizen' | 'x' | NewsMediaId;
   sourceUrl?: string;
   locationStatus?: LocationStatus;
   locationConfidence?: LocationConfidence;
   locationSource?: LocationSource;
+  communityAuthor?: string;
+  communityAvatar?: string;
+  communityHasMedia?: boolean;
   createdAt: string;
 }
 
@@ -126,8 +133,8 @@ export interface SocialSourceAudit {
 
 export interface WebNewsItem {
   id: string;
-  source: 'rpp';
-  sourceName: 'RPP Noticias';
+  source: NewsMediaId;
+  sourceName: string;
   externalId: string;
   title: string;
   excerpt: string;

@@ -15,7 +15,7 @@ import {
   HeartHandshake
 } from 'lucide-react';
 
-export const TrustedContactsView: React.FC = () => {
+export const TrustedContactsView: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { trustedContacts, addTrustedContact, deleteTrustedContact, updateTrustedContact } = useIncidents();
 
   const [isAdding, setIsAdding] = useState(false);
@@ -82,7 +82,7 @@ export const TrustedContactsView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 bg-slate-50 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+    <div className={embedded ? "min-w-0 p-2" : "flex-1 bg-slate-50 p-4 sm:p-6 lg:p-8 overflow-y-auto"}>
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Header card */}
         <div className="bg-[#0B1F3A] text-white p-6 sm:p-8 rounded-3xl shadow-lg relative overflow-hidden">

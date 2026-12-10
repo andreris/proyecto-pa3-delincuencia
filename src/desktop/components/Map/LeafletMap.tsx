@@ -1,8 +1,14 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { categoryInfo } from '../../../components/Network/Categories';
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { createPortal } from 'react-dom';
 import { IncidentReport, PreventiveRoute } from '../../types/index';
 import { ShieldAlert, AlertTriangle, Info, Eye, Layers, Compass, LocateFixed } from 'lucide-react';
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[char] ?? char);
 
 const defaultCenter: [number, number] = [-12.055, -77.035];
 
@@ -29,6 +35,7 @@ export function RiskLegend() {
 interface LeafletMapProps {
   incidents: IncidentReport[];
   selectedIncident: IncidentReport | null;
+  onOpenPublication?: (incident: IncidentReport) => void;
   onSelectIncident?: (incident: IncidentReport | null) => void;
   center?: [number, number];
   zoom?: number;
@@ -45,6 +52,7 @@ interface LeafletMapProps {
 export const LeafletMap: React.FC<LeafletMapProps> = ({
   incidents,
   selectedIncident,
+  onOpenPublication,
   onSelectIncident,
   center = defaultCenter,
   zoom = 12,
@@ -71,35 +79,16 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
 
   // Helper to create category and risk icons
   const createPinIcon = (report: IncidentReport, isSelected: boolean) => {
-    let bgColor = '#2563EB'; // blue for info
-    let shadowColor = 'rgba(37, 99, 235, 0.4)';
-    let pulseHtml = '';
-
-    if (report.riskLevel === 'alto') {
-      bgColor = '#DC2626'; // red
-      shadowColor = 'rgba(220, 38, 38, 0.5)';
-      pulseHtml = `<span class="absolute -top-1 -left-1 -right-1 -bottom-1 rounded-full animate-ping opacity-60 bg-red-500"></span>`;
-    } else if (report.riskLevel === 'medio') {
-      bgColor = '#D97706'; // amber
-      shadowColor = 'rgba(217, 119, 6, 0.4)';
-    }
-
+    const { color, icon: Icon } = categoryInfo(report.category);
+    const icon = renderToStaticMarkup(<Icon size={16} strokeWidth={2.5} aria-hidden />);
     const size = isSelected ? 38 : 32;
 
     const html = `
       <div class="relative flex items-center justify-center cursor-pointer transition-transform duration-200 hover:scale-110" style="width: ${size}px; height: ${size}px;">
-        ${pulseHtml}
-        <div style="background-color: ${bgColor}; box-shadow: 0 4px 14px ${shadowColor};" 
+
+        <div style="background-color: ${color}; box-shadow: 0 4px 14px ${color}66;" 
              class="w-full h-full rounded-full border-2 border-white flex items-center justify-center text-white relative z-10 ${isSelected ? 'ring-4 ring-blue-400 ring-offset-2' : ''}">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            ${
-              report.riskLevel === 'alto'
-                ? '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>'
-                : report.riskLevel === 'medio'
-                ? '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>'
-                : '<circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>'
-            }
-          </svg>
+          ${icon}
         </div>
       </div>
     `;
@@ -276,11 +265,13 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
           : 'Informativo';
 
       const statusBadge =
-        report.status === 'Verificado'
+        report.isDemo
+          ? '<span class="inline-flex rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-900">Demostración</span>'
+          : report.status === 'Verificado'
           ? '<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">✓ Verificado</span>'
           : '<span class="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">⏳ En validación</span>';
 
-      const categoryLabel = report.category.replace('_', ' ').toUpperCase();
+      const category = categoryInfo(report.category);
 
       const popupContent = `
         <div class="p-3.5 max-w-[280px] text-slate-800">
@@ -290,48 +281,53 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
             </span>
             ${statusBadge}
           </div>
-          <h4 class="font-bold text-sm text-slate-900 leading-snug mb-1">${report.title}</h4>
-          <p class="text-xs text-slate-600 line-clamp-2 mb-2">${report.description}</p>
+          <p class="text-xs font-bold capitalize" style="color: ${category.color}">${escapeHtml(category.label)}</p>
+          <h4 class="font-bold text-sm text-slate-900 leading-snug mb-1">${escapeHtml(report.title)}</h4>
+          <p class="text-xs text-slate-600 line-clamp-2 mb-2">${escapeHtml(report.description)}</p>
           <div class="pt-2 border-t border-slate-100 text-[11px] space-y-1">
             <div class="flex items-center gap-1.5 text-slate-500 font-medium">
               <svg class="w-3.5 h-3.5 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
-              <span class="truncate">${/^ubicaci[oó]n aproximada/i.test(address) ? address : `Ubicación aproximada: ${address}`}</span>
+              <span class="truncate">${escapeHtml(/^ubicaci[oó]n aproximada/i.test(address) ? address : `Ubicación aproximada: ${address}`)}</span>
             </div>
             <div class="flex items-center justify-between text-slate-400 text-[10px]">
-              <span>📅 ${report.date} • ${report.time}</span>
-              <span class="font-medium text-blue-700">${report.district}</span>
+              <span>📅 ${escapeHtml(report.date)} • ${escapeHtml(report.time)}</span>
+              <span class="font-medium text-blue-700">${escapeHtml(report.district)}</span>
             </div>
           </div>
           <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between">
             <span class="text-[10px] text-slate-400">🛡️ Ubicación aproximada (200-500m)</span>
-            <button id="view-incident-btn-${report.id}" class="text-xs font-semibold text-blue-600 hover:text-blue-800 underline">
-              Ver detalle
-            </button>
+            ${report.isDemo ? '' : `<button id="view-incident-btn-${escapeHtml(report.id)}" class="text-xs font-semibold text-blue-600 hover:text-blue-800 underline">
+              ${onOpenPublication ? 'Ver publicación' : 'Ver detalle'}
+            </button>`}
           </div>
         </div>
       `;
 
-      marker.bindPopup(popupContent);
+      marker.bindPopup(popupContent, {
+        maxWidth: 230,
+        autoPanPaddingTopLeft: L.point(8, 8),
+        autoPanPaddingBottomRight: L.point(48, 12)
+      });
 
       marker.on('popupopen', () => {
         const btn = document.getElementById(`view-incident-btn-${report.id}`);
-        if (btn && onSelectIncident) {
-          btn.onclick = () => onSelectIncident(report);
+        if (btn) {
+          btn.onclick = () => onOpenPublication ? onOpenPublication(report) : onSelectIncident?.(report);
         }
       });
 
       marker.on('click', () => {
-        if (onSelectIncident) {
+        if (!onOpenPublication && onSelectIncident) {
           onSelectIncident(report);
         }
       });
 
       markersGroup.addLayer(marker);
     });
-  }, [incidents, selectedIncident, showRiskZones]);
+  }, [incidents, selectedIncident, showRiskZones, onOpenPublication, onSelectIncident]);
 
   // Update Route Polyline if activeRoute is set
   useEffect(() => {

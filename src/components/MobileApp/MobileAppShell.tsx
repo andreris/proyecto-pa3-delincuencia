@@ -1,71 +1,68 @@
+import { PublicAvatar } from '../Profile/PublicAvatar';
+import type { CommunityCategory } from '../../../server/src/community';
+import { NetworkView } from '../Network/NetworkView';
+import { CategoryBadge, CategoryFilters, categoryInfo } from '../Network/Categories';
+import { TrustedContactsView } from '../SOS/TrustedContactsView';
 import { ShareLocation } from '../Profile/ShareLocation';
 import { ReportIncidentModal } from '../Report/ReportIncidentModal';
 import { AuthModal } from '../Auth/AuthModal';
 import { PreventiveRoutesView } from '../Routes/PreventiveRoutesView';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useIncidents } from '../../context/IncidentContext';
 import { useAuth } from '../../context/AuthContext';
 import { LeafletMap, RiskLegend } from '../Map/LeafletMap';
 import { IncidentReport } from '../../types';
 import { PERU_DISTRICTS } from '../../data/demoData';
-import {
-  MapPin,
-  Route,
-  Plus,
-  PhoneCall,
-  Shield,
-  Layers,
-  Search,
-  Filter,
-  CheckCircle2,
-  Clock,
-  Compass,
-  Bell,
-  Share2,
-  AlertTriangle,
-  LocateFixed,
-  ChevronRight,
-  User,
-  Users,
-  ShieldCheck,
-  Footprints,
-  Car,
-  Store,
-  Maximize2,
-  Minimize2
-} from 'lucide-react';
+import { MapPin, Route, Plus, PhoneCall, Layers, Search, Filter, ChevronRight, User, Users, Footprints, Car, Store } from 'lucide-react';
 
 interface MobileAppShellProps {
   onOpenSosModal: () => void;
-  onToggleFullWebMode?: () => void;
-  isFramedSimulator?: boolean;
 }
 
-type MobileTab = 'report' | 'map' | 'routes' | 'sos' | 'community' | 'profile';
+type MobileTab = 'report' | 'map' | 'routes' | 'red' | 'profile';
 
 export const MobileAppShell: React.FC<MobileAppShellProps> = ({
-  onOpenSosModal,
-  onToggleFullWebMode,
-  isFramedSimulator = false
+  onOpenSosModal
 }) => {
   const {
-    incidents,
     publicIncidents,
-    filteredIncidents,
+    filteredIncidents: filteredReports,
     filters,
+    resetFilters,
+    refreshIncidents,
     setFilters,
     selectedIncident,
     setSelectedIncident,
     mapCenter,
     setMapCenter,
-    trustedContacts,
-    verifyIncident,
-    discardIncident
+    mapZoom,
+    setMapZoom,
+    trustedContacts
   } = useIncidents();
 
   const { currentUser, logout, switchUserPersona } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<MobileTab>('map');
+  const [focusId, setFocusId] = useState(() => new URLSearchParams(window.location.search).get('incidente') || undefined);
+  const [activeTab, setActiveTab] = useState<MobileTab>(() => focusId ? 'red' : 'map');
+  const sosSection = useRef<HTMLElement>(null);
+  const contacts = useRef<HTMLDetailsElement>(null);
+  const showDemoMarkers = !publicIncidents.some(item => !item.isDemo && item.locationStatus !== 'unknown');
+  const filteredIncidents = filteredReports.filter(item =>
+    item.isDemo === showDemoMarkers && item.locationStatus !== 'unknown'
+  );
+
+  useEffect(() => {
+    if (activeTab === 'map') void refreshIncidents().catch(() => {});
+  }, [activeTab, refreshIncidents]);
+
+  function updateMapCategories(categories: CommunityCategory[]) {
+    setFilters(previous => ({ ...previous, category: 'all', categories }));
+  }
+
+  function openPublication(id?: string) {
+    setFocusId(id);
+    setActiveTab('red');
+  }
   const [showFiltersSheet, setShowFiltersSheet] = useState(false);
 
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
@@ -83,25 +80,26 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     try { localStorage.setItem('vigila.planes.demo', JSON.stringify(nuevo)); } catch {}
   }
   const nombreFiltro = (f: typeof filters) =>
-    [f.district, f.search, f.riskLevel, f.category, f.timeRange, f.status].filter(v => v && v !== 'all').join(' · ') || 'Todos los reportes';
+    [f.district, f.search, f.riskLevel, f.category, f.categories?.map(category => categoryInfo(category).label).sort().join(', '), f.timeRange, f.status].filter(v => v && v !== 'all').join(' · ') || 'Todos los reportes';
 
   const handleSelectIncidentFromSheet = (item: IncidentReport) => {
     setSelectedIncident(item);
     setMapCenter([item.approxLocation.lat, item.approxLocation.lng]);
   };
 
+  function openOnMap(item: IncidentReport) {
+    resetFilters();
+    setSelectedIncident(item);
+    setMapCenter([item.approxLocation.lat, item.approxLocation.lng]);
+    setMapZoom(15);
+    setActiveTab('map');
+  }
+
   return (
     <div className="flex flex-col h-full w-full bg-[#0B1F3A] text-white select-none relative overflow-hidden font-sans">
-      <header className="relative flex h-14 shrink-0 items-center justify-center border-b border-slate-800 bg-[#0B1F3A]">
-        <img src="/vigila-logo-white.png" alt="Vigila.pe" className="h-10 w-auto object-contain" />
-              <button type="button" onClick={() => currentUser ? setActiveTab('profile') : setAuthMode('login')} className="absolute right-2 rounded-lg px-2 py-2 text-[10px] sm:text-xs font-semibold text-white hover:bg-white/10">
-          {currentUser ? 'Mi perfil' : 'Iniciar sesión'}
-        </button>
-      </header>
-
       {/* 4. MAIN TAB SCREEN CONTENT */}
       <div className="flex-1 relative overflow-hidden bg-[#F8FAFC] text-[#0F172A]">
-        <ReportIncidentModal isOpen={activeTab === 'report'} onClose={() => setActiveTab('map')} />
+        <ReportIncidentModal currentUser={currentUser} isOpen={activeTab === 'report'} onClose={() => setActiveTab('map')} onPublished={openPublication} />
         {/* TAB 1: MAP VIEW */}
         {activeTab === 'map' && (
           <div className="h-full w-full flex flex-col relative">
@@ -109,16 +107,18 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               incidents={filteredIncidents}
               selectedIncident={selectedIncident}
               onSelectIncident={setSelectedIncident}
+              onOpenPublication={item => openPublication(item.id)}
               center={mapCenter}
-              zoom={12}
+              zoom={mapZoom}
               showLocationLabel
+              showBrandMark
               showLegend={false}
               className="min-h-0 flex-1 w-full"
             />
 
             {/* Bottom Floating Drawer for Quick Incident Peek */}
             <div
-              className="relative z-20 -mt-1 h-[calc(38%+0.25rem)] shrink-0 overflow-y-auto overscroll-contain touch-pan-y rounded-t-3xl border-t border-slate-200 bg-white shadow-2xl"
+              className="relative z-20 -mt-1 h-[calc(38%+0.25rem)] shrink-0 overflow-y-auto overscroll-contain border-t border-slate-200 bg-white shadow-2xl"
             >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 text-xs text-slate-700"><RiskLegend /></div>
             {/* Search and filters */}
@@ -137,7 +137,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               <button
                 onClick={() => setShowFiltersSheet(true)}
                 className={`flex min-h-11 items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border transition-all ${
-                  filters.district !== 'all' || filters.riskLevel !== 'all' || filters.category !== 'all'
+                  filters.district !== 'all' || filters.riskLevel !== 'all' || filters.category !== 'all' || Boolean(filters.categories?.length)
                     ? 'bg-blue-600 text-white border-blue-700'
                     : 'bg-white/95 text-slate-700 border-slate-200 hover:bg-slate-50'
                 }`}
@@ -147,7 +147,9 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               </button>
             </div>
 
-              <p className="px-4 pb-2 text-xs font-semibold text-slate-700">{filteredIncidents.length} incidentes en el mapa</p>
+              <CategoryFilters selected={filters.categories ?? []} onChange={updateMapCategories} scroll />
+
+              <p className="px-4 pb-2 text-xs font-semibold text-slate-700">{filteredIncidents.length} {showDemoMarkers ? 'incidentes de demostración en el mapa' : 'incidentes en el mapa'}</p>
 
               {/* Scrollable incidents inside drawer */}
               <>
@@ -170,22 +172,16 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               )}
               <div className="p-3 space-y-2 ">
                 {filteredIncidents.map(item => (
-                  <div
-                    key={item.id}
-                    onClick={() => handleSelectIncidentFromSheet(item)}
-                    className="p-3 rounded-2xl bg-slate-50 hover:bg-blue-50/40 border border-slate-200 cursor-pointer transition-all"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-blue-100 text-blue-800">
-                        {item.category.replace('_', ' ')}
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-medium">{item.time}</span>
+                  <article key={item.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <CategoryBadge category={item.category} />
+                      <span className="text-xs text-slate-600">{item.time}</span>
                     </div>
-                    <h4 className="font-bold text-xs text-slate-900 leading-snug">{item.title}</h4>
-                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                      📍 {item.approxLocation.address} ({item.district})
-                    </p>
-                  </div>
+                    <button type="button" onClick={() => handleSelectIncidentFromSheet(item)}
+                      className="block min-h-11 w-full text-left text-sm font-bold text-slate-900">{item.title}</button>
+                    <p className="break-words text-xs text-slate-600">{item.approxLocation.address} ({item.district})</p>
+                    {!item.isDemo && <button type="button" onClick={() => openPublication(item.id)} className="min-h-11 text-xs font-semibold text-[#0077B6]">Ver publicación</button>}
+                  </article>
                 ))}
               </div></>
             </div>
@@ -195,47 +191,38 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
         {/* TAB 2: PREVENTIVE ROUTES VIEW */}
         {activeTab === 'routes' && <PreventiveRoutesView mobile premium={plan.premium} onOpenPremium={() => setActiveTab('profile')} />}
 
-        {/* TAB 3: SOS & TRUSTED CONTACTS */}
-        {activeTab === 'sos' && (
-          <div className="h-full flex flex-col bg-slate-50 overflow-y-auto p-4 space-y-4">
-            <div className="bg-red-600 text-white p-5 rounded-3xl shadow-lg text-center space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider bg-white/20 px-3 py-1 rounded-full">
-                Centro de Emergencia Personal
-              </span>
-              <h2 className="text-xl font-extrabold">Botón SOS Comunitario</h2>
-              <p className="text-xs text-red-100 max-w-xs mx-auto">
-                Despacha un mensaje con tu geolocalización actual a tus {trustedContacts.length} contactos de auxilio.
-              </p>
-              <div className="pt-2">
-                <button
-                  onClick={onOpenSosModal}
-                  className="w-full py-3 px-4 rounded-2xl bg-white text-red-700 font-extrabold text-sm shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
-                >
-                  <PhoneCall className="w-4 h-4" />
-                  ACTIVAR ALERTA SOS
-                </button>
-              </div>
-            </div>
+        {activeTab === 'red' && <NetworkView focusId={focusId} onMap={openOnMap} />}
 
-            {/* Trusted Contacts in App */}
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
-              <span className="font-bold text-xs text-slate-800 flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-blue-600" />
-                Tus contactos de auxilio ({trustedContacts.length}/3):
-              </span>
-              {trustedContacts.map(c => (
-                <div key={c.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-                  <div>
-                    <p className="font-bold text-slate-900">{c.name}</p>
-                    <p className="text-[11px] text-slate-500">{c.relationship} • {c.phone}</p>
-                  </div>
-                  <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full">
-                    Activo
-                  </span>
+        {activeTab === 'profile' && (
+          <section aria-label="Mi perfil" className="h-full overflow-y-auto bg-slate-50 px-4 py-5 text-slate-900 space-y-5">
+            <div className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b203d] to-[#124c78] p-5 text-white">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 -z-10 h-48 w-48 rounded-full border-[18px] border-cyan-300/10 ring-[20px] ring-white/5" />
+              {currentUser ? <>
+                <h1 className="text-xl font-bold">{currentUser.name}</h1>
+                <p className="mt-1 text-sm text-blue-100">{currentUser.district}</p>
+                <PublicAvatar key={currentUser.uid} uid={currentUser.uid} />
+                <button onClick={logout} className="mt-3 text-sm underline">Cerrar sesión</button>
+              </> : <>
+                <h1 className="text-xl font-bold">Tu perfil en Vigila.pe</h1>
+                <div className="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
+                  <button onClick={() => setAuthMode('login')} className="rounded-xl bg-white px-4 py-3 text-blue-950">Iniciar sesión</button>
+                  <button onClick={() => setAuthMode('register')} className="rounded-xl border border-white/50 px-4 py-3">Crear cuenta</button>
                 </div>
-              ))}
+              </>}
             </div>
 
+            <section ref={sosSection} aria-labelledby="sos-title" className="space-y-3 rounded-2xl border border-red-200 bg-red-50 p-4">
+              <h2 id="sos-title" className="font-bold text-red-950">SOS y emergencias</h2>
+              <button onClick={onOpenSosModal}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-3 text-sm font-bold text-white">
+                <PhoneCall size={18} /> Activar alerta SOS
+              </button>
+              <details ref={contacts} className="rounded-xl border border-red-100 bg-white">
+                <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm font-semibold">
+                  <Users size={16} /> Contactos de confianza ({trustedContacts.length}/3)
+                </summary>
+                <TrustedContactsView embedded />
+              </details>
             {/* Peruvian Hotlines */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-2">
               <span className="font-bold text-xs text-slate-800">Líneas directas de emergencia:</span>
@@ -254,33 +241,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                 </a>
               </div>
             </div>
-          </div>
-        )}
-
-        {activeTab === 'community' && (
-          <section className="h-full overflow-y-auto bg-slate-50 p-4 text-slate-900">
-            <h2 className="mb-4 text-lg font-bold">Reportes de la comunidad</h2>
-            {publicIncidents.length === 0 && <p>Todavía no hay reportes públicos.</p>}
-            {publicIncidents.map(item => <article key={item.id} className="mb-3 rounded-xl bg-white p-4"><h3 className="font-bold">{item.title}</h3><p>{item.description}</p></article>)}
-          </section>
-        )}
-
-        {activeTab === 'profile' && (
-          <section aria-label="Mi perfil" className="h-full overflow-y-auto bg-slate-50 px-4 py-5 text-slate-900 space-y-5">
-            <div className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b203d] to-[#124c78] p-5 text-white">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 -z-10 h-48 w-48 rounded-full border-[18px] border-cyan-300/10 ring-[20px] ring-white/5" />
-              {currentUser ? <>
-                <h1 className="text-xl font-bold">{currentUser.name}</h1>
-                <p className="mt-1 text-sm text-blue-100">{currentUser.district}</p>
-                <button onClick={logout} className="mt-3 text-sm underline">Cerrar sesión</button>
-              </> : <>
-                <h1 className="text-xl font-bold">Tu perfil en Vigila.pe</h1>
-                <div className="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
-                  <button onClick={() => setAuthMode('login')} className="rounded-xl bg-white px-4 py-3 text-blue-950">Iniciar sesión</button>
-                  <button onClick={() => setAuthMode('register')} className="rounded-xl border border-white/50 px-4 py-3">Crear cuenta</button>
-                </div>
-              </>}
-            </div>
+            </section>
 
             <section className="pb-3 text-center">
               <h2 className="mb-2 text-sm font-semibold">Visita nuestras redes oficiales:</h2>
@@ -331,18 +292,18 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
             <div>
               <h2 className="mb-2 text-sm font-bold">Mi zona y mis contactos</h2>
               <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => {setFilters(prev => ({...prev, district: currentUser?.district || 'all', timeRange:'all', category:'all', riskLevel:'all', search:'', status:'all'})); setActiveTab('map');}} className="rounded-2xl border border-slate-200 bg-white p-4 text-left">
+                <button onClick={() => {setFilters(prev => ({...prev, district: currentUser?.district || 'all', timeRange:'all', category:'all', categories: [], riskLevel:'all', search:'', status:'all'})); setActiveTab('map');}} className="rounded-2xl border border-slate-200 bg-white p-4 text-left">
                   <MapPin size={19} className="mb-2 text-blue-600"/><strong className="block text-2xl">{publicIncidents.filter(i => !currentUser?.district || i.district === currentUser.district).length}</strong><span className="text-xs text-slate-600">Reportes en {currentUser?.district || 'el mapa'}</span>
                 </button>
-                <button onClick={() => setActiveTab('sos')} className="rounded-2xl border border-slate-200 bg-white p-4 text-left">
+                <button onClick={() => { if (contacts.current) contacts.current.open = true; sosSection.current?.scrollIntoView({ block: 'start' }); }} className="rounded-2xl border border-slate-200 bg-white p-4 text-left">
                   <Users size={19} className="mb-2 text-teal-600"/><strong className="block text-2xl">{trustedContacts.length}</strong><span className="text-xs text-slate-600">Contactos de confianza</span>
                 </button>
               </div>
             </div>
 
             <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-              {[{tab:'routes', title:'Planificar un recorrido', detail:'Comparar las rutas disponibles', icon:Route},{tab:'community',title:'Reportes de la comunidad',detail:'Consultar los reportes públicos',icon:Layers}].map(({tab,title,detail,icon:Icon}) => (
-                <button key={tab} onClick={() => setActiveTab(tab as MobileTab)} className="flex w-full items-center gap-3 px-4 py-3 text-left"><Icon size={19} className="text-blue-600"/><span className="flex-1"><strong className="block text-sm">{title}</strong><span className="text-xs text-slate-500">{detail}</span></span><ChevronRight size={16}/></button>
+              {[{tab:'routes', title:'Planificar un recorrido', detail:'Comparar las rutas disponibles', icon:Route},{tab:'red',title:'Reportes de la comunidad',detail:'Consultar los reportes públicos',icon:Layers}].map(({tab,title,detail,icon:Icon}) => (
+                <button key={tab} onClick={() => tab === 'red' ? openPublication() : setActiveTab('routes')} className="flex w-full items-center gap-3 px-4 py-3 text-left"><Icon size={19} className="text-blue-600"/><span className="flex-1"><strong className="block text-sm">{title}</strong><span className="text-xs text-slate-500">{detail}</span></span><ChevronRight size={16}/></button>
               ))}
             </div>
 
@@ -353,7 +314,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       </div>
 
       {/* 5. NATIVE BOTTOM NAVIGATION BAR (TAB BAR) */}
-      <div className="h-16 bg-white border-t border-slate-200 px-3 flex items-center justify-between text-slate-600 z-30 shrink-0 shadow-lg">
+      <div className="box-content h-16 shrink-0 border-t border-slate-200 bg-white px-3 pb-[env(safe-area-inset-bottom)] text-slate-600 z-30 shadow-lg flex items-stretch justify-between">
         {/* Tab 1: Map */}
         <button
           onClick={() => setActiveTab('map')}
@@ -381,15 +342,16 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           <span className="text-[10px] mt-0.5">Reportar</span>
         </button>
 
-        {/* Tab 4: SOS */}
+        {/* Tab 4: Red */}
         <button
-          onClick={() => setActiveTab('sos')}
+          onClick={() => openPublication()}
+          aria-current={activeTab === 'red' ? 'page' : undefined}
           className={`flex-1 flex flex-col items-center justify-center py-1 transition-all ${
-            activeTab === 'sos' ? 'text-red-600 font-bold' : 'text-slate-400 hover:text-slate-600'
+            activeTab === 'red' ? 'text-[#0077B6] font-bold' : 'text-slate-400 hover:text-slate-600'
           }`}
         >
-          <PhoneCall className={`w-5 h-5 ${activeTab === 'sos' ? 'scale-110 text-red-600' : ''}`} />
-          <span className="text-[10px] mt-0.5">SOS</span>
+          <Layers className={`w-5 h-5 ${activeTab === 'red' ? 'scale-110' : ''}`} />
+          <span className="text-[10px] mt-0.5">Red</span>
         </button>
 
         {/* Tab 5: Community / Profile */}
@@ -420,6 +382,9 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               </button>
             </div>
 
+            <CategoryFilters selected={filters.categories ?? []}
+              onChange={updateMapCategories} />
+
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1">Distrito:</label>
               <select
@@ -448,7 +413,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                         : 'border-slate-200 text-slate-600'
                     }`}
                   >
-                    {r === 'all' ? 'Todos' : r}
+                    {r === 'all' ? 'Cualquier nivel' : r}
                   </button>
                 ))}
               </div>
@@ -461,14 +426,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
             </button>}
             <button
               onClick={() => {
-                setFilters({
-                  category: 'all',
-                  district: 'all',
-                  riskLevel: 'all',
-                  timeRange: 'all',
-                  status: 'all',
-                  search: ''
-                });
+                resetFilters();
                 setShowFiltersSheet(false);
               }}
               className="w-full py-2.5 text-xs text-slate-500 hover:text-slate-800 font-semibold"

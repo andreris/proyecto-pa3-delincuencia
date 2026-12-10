@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { startFabricPublisher } from './services/fabricPublisher.js';
 import { createDatabase } from './db/index.js';
 import { createApp } from './app.js';
 import { applyRetentionPolicy, DEFAULT_RETENTION_DAYS } from './services/retentionService.js';
@@ -19,6 +20,7 @@ async function bootstrap() {
   }, 6 * 60 * 60 * 1000);
   retentionTimer.unref();
 
+  const stopFabric = startFabricPublisher(db);
   const app = createApp({ db });
   const server = app.listen(PORT, () => {
     console.log(
@@ -31,6 +33,7 @@ async function bootstrap() {
   const shutdown = async () => {
     clearInterval(retentionTimer);
     server.close();
+    await stopFabric();
     await db.close();
     process.exit(0);
   };

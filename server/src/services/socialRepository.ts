@@ -1,4 +1,4 @@
-import type {NewsMediaId} from '../newsMedia.js';
+import type { NewsMediaId } from '../newsMedia.js';
 import crypto from 'node:crypto';
 import { DatabaseAdapter } from '../db/types.js';
 import {
@@ -60,6 +60,9 @@ interface IncidentRow {
   location_status: LocationStatus | null;
   location_confidence: LocationConfidence | null;
   location_source: LocationSource | null;
+  community_author: string | null;
+  community_avatar: string | null;
+  community_has_media: number;
   created_at: string;
 }
 
@@ -191,6 +194,9 @@ function mapIncidentRow(row: IncidentRow): IncidentReportRecord {
     locationStatus: row.location_status ?? undefined,
     locationConfidence: row.location_confidence ?? undefined,
     locationSource: row.location_source ?? undefined,
+    communityAuthor: row.community_author ?? undefined,
+    communityAvatar: row.community_avatar ?? undefined,
+    communityHasMedia: Boolean(row.community_has_media),
     createdAt: row.created_at
   };
 }
@@ -720,13 +726,28 @@ export async function getSocialPostStats(
   return counts;
 }
 
+const INCIDENT_FIELDS = `id, category, risk_level, title, description, date, time, district,
+  approx_lat, approx_lng, approx_address, status, is_demo, evidence_note, helpful_count, reported_by_role,
+  source, source_url, location_status, location_confidence, location_source, created_at, community_author, community_avatar,
+  CASE WHEN community_media IS NULL THEN 0 ELSE 1 END AS community_has_media,
+  false_report_flags + (SELECT COUNT(*) FROM community_activity
+    WHERE incident_id = incidents.id AND kind = 'flag') AS false_report_flags`;
+
+export async function findOwnedIncident(db: DatabaseAdapter, id: string, owner: string) {
+  const row = await db.get<IncidentRow>(
+    `SELECT ${INCIDENT_FIELDS} FROM incidents WHERE id = ? AND community_owner = ? AND status != 'Descartado'`,
+    [id, owner]
+  );
+  return row && mapIncidentRow(row);
+}
+
 export async function listIncidents(
   db: DatabaseAdapter,
   options: { includeUnverifiedX?: boolean } = {}
 ): Promise<IncidentReportRecord[]> {
   const sql = options.includeUnverifiedX
-    ? `SELECT * FROM incidents ORDER BY created_at DESC`
-    : `SELECT * FROM incidents
+    ? `SELECT ${INCIDENT_FIELDS} FROM incidents ORDER BY created_at DESC`
+    : `SELECT ${INCIDENT_FIELDS} FROM incidents
        WHERE status != 'Descartado'
          AND (source = 'citizen' OR status = 'Verificado')
        ORDER BY created_at DESC`;
@@ -755,9 +776,10 @@ export async function createIncident(
     locationConfidence?: LocationConfidence;
     locationSource?: LocationSource;
     isDemo?: boolean;
+    community?: { id: string; author: string; owner: string; media: string | null; avatar: string | null };
   }
 ): Promise<IncidentReportRecord> {
-  const id = `VIG-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+  const id = input.community?.id ?? `VIG-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
   const createdAt = new Date().toISOString();
   const initialStatus: ReportStatus = input.status || 'Pendiente de validación';
   const source = input.source || 'citizen';
@@ -767,13 +789,17 @@ export async function createIncident(
   let lng: number;
   let address: string;
 
-  if ((source && source !== 'citizen') || input.locationStatus === 'moderator_confirmed') {
+  if (source !== 'citizen' || input.locationStatus === 'moderator_confirmed') {
     const obfuscated = obfuscateCoordinatesForPublicMap(
       input.approxLocation.lat,
       input.approxLocation.lng
     );
     lat = obfuscated.lat;
     lng = obfuscated.lng;
+    address = sanitizePublicLocationLabel(input.approxLocation.address, input.district);
+  } else if (input.community) {
+    const obfuscated = obfuscateCoordinatesForPublicMap(input.approxLocation.lat, input.approxLocation.lng);
+    ({ lat, lng } = obfuscated);
     address = sanitizePublicLocationLabel(input.approxLocation.address, input.district);
   } else {
     const jitterLat = (Math.random() - 0.5) * 0.0012;
@@ -797,8 +823,9 @@ export async function createIncident(
       id, category, risk_level, title, description, date, time, district,
       approx_lat, approx_lng, approx_address, status, is_demo, evidence_note,
       false_report_flags, helpful_count, reported_by_role, source, source_url,
-      location_status, location_confidence, location_source, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?)`,
+      location_status, location_confidence, location_source, created_at,
+      community_author, community_avatar, community_owner, community_media, fabric_due_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.category,
@@ -820,7 +847,12 @@ export async function createIncident(
       input.locationStatus ?? null,
       input.locationConfidence ?? null,
       input.locationSource ?? null,
-      createdAt
+      createdAt,
+      input.community?.author ?? null,
+      input.community?.avatar ?? null,
+      input.community?.owner ?? null,
+      input.community?.media ?? null,
+      input.community && !input.isDemo && process.env.FABRIC_EVENTSTREAM_CONNECTION_STRING?.trim() ? createdAt : null
     ]
   );
 
@@ -845,6 +877,9 @@ export async function createIncident(
     locationStatus: input.locationStatus,
     locationConfidence: input.locationConfidence,
     locationSource: input.locationSource,
+    communityAuthor: input.community?.author,
+    communityAvatar: input.community?.avatar ?? undefined,
+    communityHasMedia: Boolean(input.community?.media),
     createdAt
   };
 }
@@ -856,7 +891,7 @@ export async function reviewIncident(
   moderator: AuthenticatedUser,
   reason?: string
 ): Promise<IncidentReportRecord | null> {
-  const existing = await db.get<IncidentRow>(`SELECT * FROM incidents WHERE id = ?`, [incidentId]);
+  const existing = await db.get<IncidentRow>(`SELECT ${INCIDENT_FIELDS} FROM incidents WHERE id = ?`, [incidentId]);
   if (!existing) return null;
 
   await db.execute(`UPDATE incidents SET status = ? WHERE id = ?`, [status, incidentId]);
@@ -871,7 +906,7 @@ export async function reviewIncident(
     details: `${status}${reason ? `: ${sanitizeExternalText(reason, 200)}` : ''}`
   });
 
-  const updated = await db.get<IncidentRow>(`SELECT * FROM incidents WHERE id = ?`, [incidentId]);
+  const updated = await db.get<IncidentRow>(`SELECT ${INCIDENT_FIELDS} FROM incidents WHERE id = ?`, [incidentId]);
   return updated ? mapIncidentRow(updated) : null;
 }
 
@@ -963,7 +998,7 @@ export async function reviewSocialPost(
       throw new Error('BAD_REQUEST: Debes seleccionar un reporte existente para vincular.');
     }
 
-    const incident = await db.get<IncidentRow>(`SELECT * FROM incidents WHERE id = ?`, [
+    const incident = await db.get<IncidentRow>(`SELECT ${INCIDENT_FIELDS} FROM incidents WHERE id = ?`, [
       payload.linkedIncidentId
     ]);
     if (!incident) {

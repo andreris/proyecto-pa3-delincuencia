@@ -34,9 +34,13 @@ export const EXTRA_DEMO_INCIDENTS: IncidentReport[] = ([
   ["alerta-17", "Lima (Cercado)", -12.04459, -77.0427, "accidente", "informativo", "Colisión entre dos autos", "15:30"],
   ["alerta-18", "Chorrillos", -12.16982, -77.01739, "hurto_menor", "medio", "Hurto de un bolso", "17:39"],
   ["alerta-19", "Jesús María", -12.07507, -77.04772, "robo", "alto", "Robo de celular", "19:49"],
+  ['incendio-barranco', 'Barranco', -12.1456, -77.0221, 'incendio', 'alto', 'Humo en un local comercial', '18:16'],
+  ['incendio-pueblo-libre', 'Pueblo Libre', -12.0759, -77.0643, 'incendio', 'alto', 'Amago de incendio en un taller', '15:02'],
+  ['acoso-lince', 'Lince', -12.0819, -77.0328, 'acoso', 'medio', 'Aviso de acoso en una zona comercial', '16:47'],
+  ['arma-la-victoria', 'La Victoria', -12.0721, -77.0183, 'arma', 'alto', 'Reporte de amenaza armada', '16:04'],
   ["alerta-20", "Callao", -12.04325, -77.11789, "accidente", "informativo", "Paso restringido por choque", "09:48"]
 ] as const).map(([id, district, lat, lng, category, riskLevel, title, time = '16:00']) => ({
-  id: 'demo-zona-' + id, district, category, riskLevel, title: 'Simulación · ' + title,
+  id: 'demo-zona-' + id, district, category, riskLevel, title,
   approxLocation: {lat, lng, address: 'Punto aproximado de demostración'},
   description: 'Reporte ficticio para explorar el mapa de Vigila.pe.',
   date: '2026-11-29', time, createdAt: new Date(`2026-11-29T${time}:00-05:00`).toISOString(),
